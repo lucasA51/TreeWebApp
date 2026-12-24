@@ -82,7 +82,7 @@ def tree_variables(rows: list[tuple[str, str]]) -> tuple[list[str], str]:
         text = fold(description)
         if "arvore" not in text and "arboriza" not in text:
             continue
-        if "declara" in text:  # "sem declaração": outside the denominator
+        if "saltado" in text or "declara" in text:  # question skipped: outside the denominator
             continue
         (absent if re.search(r"\b(nao|sem|inexist\w*|nenhuma?)\b", text) else present).append(code)
     if len(absent) != 1 or not present or len(set(present + absent)) != len(present) + 1:
@@ -142,16 +142,15 @@ def fetch_ibge_tracts(session: requests.Session, city: City, sources: dict[str, 
         handle.flush()
         tracts = gpd.read_file(handle.name)
     tracts = tracts.rename(columns={c: c.upper() for c in tracts.columns if c != tracts.geometry.name})
-    tracts["CD_SETOR"] = tracts["CD_SETOR"].astype(str).str.extract(r"(\d+)", expand=False)
     tracts = tracts[tracts["CD_SETOR"].str.startswith(city.ibge_code)].to_crs(WGS84)
     if tracts.empty or faces.empty:
         raise ValueError(f"No IBGE tracts found for {city.ibge_code}")
-    # The two tables have differed in a trailing letter on the 15-digit code.
-    faces["tract_id"] = faces["tract_id"].str.extract(r"(\d+)", expand=False)
+    # IBGE stores each detached part of a tract as its own row.
+    tracts = tracts.dissolve(by="CD_SETOR", as_index=False)
     merged = tracts.merge(faces, left_on="CD_SETOR", right_on="tract_id", how="left", validate="one_to_one")
     if merged["faces_total"].notna().sum() == 0:
         raise ValueError("IBGE tract geometries and block-face table share no tract codes")
-    merged["neighborhood_name"] = merged["NM_BAIRRO"] if "NM_BAIRRO" in merged else None
+    merged["neighborhood_name"] = merged["NM_BAIRRO"].replace(".", None)  # "." means none
     merged["tract_id"] = merged["CD_SETOR"]
     return merged[["tract_id", "faces_with_trees", "faces_total", "neighborhood_name", "geometry"]]
 
