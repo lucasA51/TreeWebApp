@@ -1,0 +1,33 @@
+{
+  "default_city": "sao-luis",
+  "grid": [
+    {
+      "resolution": 8,
+      "min_zoom": 6,
+      "max_zoom": 11
+    },
+    {
+      "resolution": 9,
+      "min_zoom": 12,
+      "max_zoom": 12
+    }
+  ],
+  "cities": [
+    {
+      "id": "sao-luis",
+      "name": "São Luís, MA",
+      "ibge_code": "2111300",
+      "center": [
+        -44.2825,
+        -2.5307
+      ],
+      "zoom": 11,
+      "bbox": [
+        -44.42,
+        -2.83,
+        -44.13,
+        -2.46
+      ]
+    }
+  ]
+}

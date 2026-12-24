@@ -1,0 +1,209 @@
+"""Step 3: export what the web app loads into web/public/data/.
+
+  cities.json                       city list, generated from cities.yaml
+  <city>/<city>_h3.pmtiles          H3 cell geometry; layers h3_r8 and h3_r9, property h3_index
+  <city>/<city>_basemap.pmtiles     self-hosted basemap: water, parks, roads, boundary, places
+  <city>/<city>_metrics.json        columnar H3CellMetrics plus provenance
+
+Usage: python etl/scripts/03_export_tiles.py [--city ID]
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import geopandas as gpd
+import pandas as pd
+
+from common import (
+    IDENTITY_FIELDS,
+    METRIC_FIELDS,
+    WEB_DATA_DIR,
+    City,
+    load_config,
+    log,
+    parse_args,
+    read_json,
+    select_cities,
+    write_json,
+)
+
+SCHEMA_VERSION = 1
+METRICS_BUDGET_BYTES = 600_000  # gzipped, per city
+BASEMAP_MAX_ZOOM = 13
+
+# Overture road class -> (basemap tier, first zoom it appears at)
+ROAD_TIERS = {
+    "motorway": ("major", 6),
+    "trunk": ("major", 6),
+    "primary": ("major", 8),
+    "secondary": ("medium", 10),
+    "tertiary": ("medium", 11),
+    "residential": ("minor", 12),
+    "living_street": ("minor", 12),
+    "unclassified": ("minor", 12),
+}
+PLACE_MIN_ZOOM = {"macrohood": 10, "neighborhood": 12}
+
+
+def run_tippecanoe(output: Path, layers: dict[str, Path], *args: str) -> None:
+    named = [f"--named-layer={name}:{path}" for name, path in layers.items()]
+    subprocess.run(["tippecanoe", "--quiet", "--force", f"--output={output}", *args, *named], check=True)
+
+
+def write_features(path: Path, frame: gpd.GeoDataFrame, zooms: pd.Series | None = None) -> Path:
+    """Write newline-delimited GeoJSON, optionally with per-feature minimum zooms for tippecanoe."""
+    with path.open("w", encoding="utf-8") as handle:
+        for position, feature in enumerate(frame.iterfeatures(na="drop", drop_id=True)):
+            if zooms is not None:
+                feature["tippecanoe"] = {"minzoom": int(zooms.iloc[position])}
+            handle.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
+    return path
+
+
+def export_h3(city: City, cells: gpd.GeoDataFrame, grid: list[dict[str, int]], work: Path) -> Path:
+    archives = []
+    for level in grid:
+        layer = f"h3_r{level['resolution']}"
+        subset = cells.loc[cells["resolution"] == level["resolution"], ["h3_index", "geometry"]]
+        archive = work / f"{layer}.pmtiles"
+        run_tippecanoe(
+            archive,
+            {layer: write_features(work / f"{layer}.geojsonl", subset)},
+            f"--minimum-zoom={level['min_zoom']}",
+            f"--maximum-zoom={level['max_zoom']}",
+            # Every cell must survive: it is the join key to the metrics.
+            "--no-feature-limit",
+            "--no-tile-size-limit",
+            "--no-tiny-polygon-reduction",
+            "--no-line-simplification",
+        )
+        archives.append(archive)
+    output = city.web_dir / f"{city.id}_h3.pmtiles"
+    subprocess.run(["tile-join", "--quiet", "--force", "--no-tile-size-limit", f"--output={output}", *map(str, archives)], check=True)
+    return output
+
+
+def export_basemap(city: City, work: Path) -> Path:
+    layers: dict[str, Path] = {}
+
+    def raw(name: str) -> gpd.GeoDataFrame | None:
+        path = city.raw_dir / f"{name}.parquet"
+        return gpd.read_parquet(path) if path.exists() else None
+
+    boundary = raw("boundary")
+    layers["boundary"] = write_features(work / "boundary.geojsonl", gpd.GeoDataFrame(geometry=boundary.boundary))
+    if (water := raw("water")) is not None:
+        water = water[water["subtype"] != "human_made"]
+        polygons = water[water.geom_type.isin(["Polygon", "MultiPolygon"])][["geometry"]]
+        lines = water[water.geom_type.isin(["LineString", "MultiLineString"])][["geometry"]]
+        layers["water"] = write_features(work / "water.geojsonl", polygons)
+        layers["waterway"] = write_features(work / "waterway.geojsonl", lines, pd.Series(11, index=lines.index))
+    if (parks := raw("parks")) is not None:
+        parks = parks[parks.geom_type.isin(["Polygon", "MultiPolygon"])][["geometry"]]
+        layers["parks"] = write_features(work / "parks.geojsonl", parks)
+    if (roads := raw("roads")) is not None:
+        roads = roads[roads["class"].isin(ROAD_TIERS)]
+        tiers = roads["class"].map(ROAD_TIERS)
+        roads = roads[["geometry"]].assign(tier=tiers.str[0])
+        layers["roads"] = write_features(work / "roads.geojsonl", roads, tiers.str[1])
+    if (places := raw("places")) is not None:
+        places = places[places["name"].notna() & places.within(boundary.union_all())]
+        zooms = places["subtype"].map(PLACE_MIN_ZOOM)
+        layers["places"] = write_features(work / "places.geojsonl", places[["name", "subtype", "geometry"]], zooms)
+
+    output = city.web_dir / f"{city.id}_basemap.pmtiles"
+    run_tippecanoe(
+        output,
+        layers,
+        "--minimum-zoom=6",
+        f"--maximum-zoom={BASEMAP_MAX_ZOOM}",
+        "--drop-rate=1",  # keep every place; the minimum zooms above do the thinning
+        "--coalesce",
+        "--reorder",
+        "--no-tile-size-limit",
+        "--no-feature-limit",
+    )
+    return output
+
+
+def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any]) -> dict[str, Any]:
+    """Column-oriented records: about a third of the size of an array of objects."""
+    available = [f for f in METRIC_FIELDS if cells[f].notna().any()]
+    missing = [f for f in available if f not in provenance]
+    if missing:
+        raise ValueError(f"Metrics without provenance: {missing}")
+    # Metrics with no values yet are left out; the client reads an absent column as all null.
+    columns = {
+        field: [None if pd.isna(v) else v for v in cells[field].tolist()] for field in [*IDENTITY_FIELDS, *available]
+    }
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "city_id": city.id,
+        "available_metrics": available,
+        "provenance": {field: provenance[field] for field in available},
+        "context_provenance": {k: v for k, v in provenance.items() if k not in METRIC_FIELDS},
+        "columns": columns,
+    }
+
+
+def export_city(city: City, grid: list[dict[str, int]]) -> None:
+    cells = gpd.read_parquet(city.grid_dir / "cells.parquet")
+    provenance = read_json(city.raw_dir / "provenance.json")
+    city.web_dir.mkdir(parents=True, exist_ok=True)
+
+    metrics = city.web_dir / f"{city.id}_metrics.json"
+    write_json(metrics, metrics_payload(city, cells, provenance), compact=True)
+    gzipped = len(gzip.compress(metrics.read_bytes(), 6))
+    if gzipped > METRICS_BUDGET_BYTES:
+        raise SystemExit(f"{metrics.name} is {gzipped} bytes gzipped, over the {METRICS_BUDGET_BYTES} byte budget")
+    log.info("%s: %.0f KB, %.0f KB gzipped", metrics.name, metrics.stat().st_size / 1e3, gzipped / 1e3)
+
+    with tempfile.TemporaryDirectory() as directory:
+        for path in (export_h3(city, cells, grid, Path(directory)), export_basemap(city, Path(directory))):
+            log.info("%s: %.0f KB", path.name, path.stat().st_size / 1e3)
+
+
+def export_city_index(config: dict[str, Any]) -> None:
+    """Publish the cities that have been exported, so the client never lists one it cannot load."""
+    cities = [c for c in config["cities"] if (c.web_dir / f"{c.id}_metrics.json").exists()]
+    write_json(
+        WEB_DATA_DIR / "cities.json",
+        {
+            "default_city": config["default_city"],
+            "grid": config["grid"],
+            "cities": [
+                {
+                    "id": c.id,
+                    "name": c.name,
+                    "ibge_code": c.ibge_code,
+                    "center": c.center,
+                    "zoom": c.zoom,
+                    "bbox": c.bbox,
+                }
+                for c in cities
+            ],
+        },
+    )
+
+
+def main() -> None:
+    args = parse_args(__doc__)
+    for tool in ("tippecanoe", "tile-join"):
+        if shutil.which(tool) is None:
+            raise SystemExit(f"{tool} not found. Install tippecanoe: https://github.com/felt/tippecanoe#installation")
+    config = load_config()
+    for city in select_cities(config, args.city):
+        log.info("== %s ==", city.name)
+        export_city(city, config["grid"])
+    export_city_index(config)
+
+
+if __name__ == "__main__":
+    main()

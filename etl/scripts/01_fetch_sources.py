@@ -1,0 +1,400 @@
+"""Step 1: download each city's sources into etl/data/raw/<city>/.
+
+  boundary.parquet  municipal boundary     IBGE malhas -> Overture -> bbox rectangle
+  tracts.parquet    block faces per tract  IBGE Censo 2022 -> deterministic sample data
+  places / roads / water / parks.parquet   Overture Maps (OpenStreetMap)
+  provenance.json   where each came from, and whether it is sample data
+
+Usage: python etl/scripts/01_fetch_sources.py [--city ID] [--offline]
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import re
+import tempfile
+import zipfile
+from datetime import date
+from pathlib import Path
+from typing import Any
+from xml.etree import ElementTree
+
+import geopandas as gpd
+import h3
+import numpy as np
+import pandas as pd
+import pyarrow.compute as pc
+import pyarrow.dataset as ds
+import pyarrow.fs as pafs
+import requests
+import shapely
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from common import WGS84, City, fold, load_config, log, parse_args, read_json, select_cities, write_json
+
+CONTEXT_PADDING_DEG = 0.12  # basemap context drawn around the city
+FIXTURE_TRACT_RESOLUTION = 10
+FIXTURE_FACE_LENGTH_M = 50  # a 100 m block has two faces
+FIXTURE_ROAD_CLASSES = ["residential", "living_street", "tertiary"]
+SETTLEMENT_SUBTYPES = ["macrohood", "neighborhood"]
+
+
+class SourceUnavailable(Exception):
+    """A source could not be downloaded. Parsing errors are deliberately not wrapped in this."""
+
+
+def http_session() -> requests.Session:
+    session = requests.Session()
+    retry = Retry(total=3, connect=1, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504])
+    session.mount("https://", HTTPAdapter(max_retries=retry))
+    return session
+
+
+def download(session: requests.Session, url: str) -> bytes:
+    log.info("GET %s", url)
+    try:
+        response = session.get(url, timeout=(10, 180))
+        response.raise_for_status()
+    except requests.RequestException as error:
+        raise SourceUnavailable(f"{url}: {error}") from error
+    return response.content
+
+
+# --- IBGE ---------------------------------------------------------------------
+
+
+def fetch_ibge_boundary(session: requests.Session, city: City, sources: dict[str, str]) -> gpd.GeoDataFrame:
+    body = download(session, sources["ibge_boundary"].format(ibge_code=city.ibge_code))
+    return gpd.read_file(io.BytesIO(body)).set_crs(WGS84, allow_override=True)[["geometry"]]
+
+
+def tree_variables(rows: list[tuple[str, str]]) -> tuple[list[str], str]:
+    """Pick the street-tree variables from (code, description) dictionary rows.
+
+    Returns the codes of faces that have trees and the one code of faces with none. Raises if the
+    dictionary is ambiguous, so a change by IBGE cannot silently corrupt the percentages.
+    """
+    present: list[str] = []
+    absent: list[str] = []
+    for code, description in rows:
+        text = fold(description)
+        if "arvore" not in text and "arboriza" not in text:
+            continue
+        if "declara" in text:  # "sem declaração": outside the denominator
+            continue
+        (absent if re.search(r"\b(nao|sem|inexist\w*|nenhuma?)\b", text) else present).append(code)
+    if len(absent) != 1 or not present or len(set(present + absent)) != len(present) + 1:
+        raise ValueError(f"Unexpected tree variables in the IBGE dictionary: with={present}, without={absent}")
+    return present, absent[0]
+
+
+def read_dictionary(body: bytes) -> list[tuple[str, str]]:
+    """Extract (V code, description) rows about block faces from IBGE's zipped .xlsx dictionaries."""
+    rows: list[tuple[str, str]] = []
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        for name in archive.namelist():
+            if not name.lower().endswith(".xlsx"):
+                continue
+            for sheet, frame in pd.read_excel(archive.open(name), sheet_name=None, header=None, dtype=str).items():
+                if "face" not in fold(f"{Path(name).name} {sheet}"):
+                    continue
+                for record in frame.fillna("").itertuples(index=False):
+                    cells = [str(value).strip() for value in record]
+                    code = next((c.upper() for c in cells if re.fullmatch(r"[Vv]\d{3,6}", c)), None)
+                    if code:
+                        rows.append((code, " ".join(c for c in cells if c.upper() != code)))
+    return rows
+
+
+def read_block_faces(body: bytes, city: City, present: list[str], absent: str) -> pd.DataFrame:
+    """Read the city's tracts from the national table. IBGE marks suppressed values with 'X'."""
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        name = next(n for n in archive.namelist() if n.lower().endswith(".csv"))
+        chunks = []
+        with archive.open(name) as handle:
+            for chunk in pd.read_csv(handle, sep=";", dtype=str, encoding="latin-1", chunksize=100_000):
+                chunk.columns = [c.strip().strip('"').upper() for c in chunk.columns]
+                key = next(c for c in chunk.columns if "SETOR" in c)
+                chunk = chunk.rename(columns={key: "CD_SETOR"})
+                chunks.append(chunk.loc[chunk["CD_SETOR"].str.startswith(city.ibge_code), ["CD_SETOR", *present, absent]])
+    faces = pd.concat(chunks, ignore_index=True)
+    counts = faces[[*present, absent]].apply(pd.to_numeric, errors="coerce")
+    # A tract with any suppressed count is unknown, not zero.
+    with_trees = counts[present].sum(axis=1, skipna=False)
+    return pd.DataFrame(
+        {
+            "tract_id": faces["CD_SETOR"],
+            "faces_with_trees": with_trees,
+            "faces_total": with_trees + counts[absent],
+        }
+    )
+
+
+def fetch_ibge_tracts(session: requests.Session, city: City, sources: dict[str, str]) -> gpd.GeoDataFrame:
+    present, absent = tree_variables(read_dictionary(download(session, sources["ibge_block_faces_dictionary"])))
+    log.info("IBGE tree variables: with=%s without=%s", present, absent)
+    faces = read_block_faces(download(session, sources["ibge_block_faces"]), city, present, absent)
+
+    with tempfile.NamedTemporaryFile(suffix=".gpkg") as handle:
+        handle.write(download(session, sources["ibge_tracts"].format(uf=city.uf)))
+        handle.flush()
+        tracts = gpd.read_file(handle.name)
+    tracts = tracts.rename(columns={c: c.upper() for c in tracts.columns if c != tracts.geometry.name})
+    tracts["CD_SETOR"] = tracts["CD_SETOR"].astype(str).str.extract(r"(\d+)", expand=False)
+    tracts = tracts[tracts["CD_SETOR"].str.startswith(city.ibge_code)].to_crs(WGS84)
+    if tracts.empty or faces.empty:
+        raise ValueError(f"No IBGE tracts found for {city.ibge_code}")
+    # The two tables have differed in a trailing letter on the 15-digit code.
+    faces["tract_id"] = faces["tract_id"].str.extract(r"(\d+)", expand=False)
+    merged = tracts.merge(faces, left_on="CD_SETOR", right_on="tract_id", how="left", validate="one_to_one")
+    if merged["faces_total"].notna().sum() == 0:
+        raise ValueError("IBGE tract geometries and block-face table share no tract codes")
+    merged["neighborhood_name"] = merged["NM_BAIRRO"] if "NM_BAIRRO" in merged else None
+    merged["tract_id"] = merged["CD_SETOR"]
+    return merged[["tract_id", "faces_with_trees", "faces_total", "neighborhood_name", "geometry"]]
+
+
+# --- Overture Maps (OpenStreetMap-derived, on public S3) -------------------------
+
+
+class Overture:
+    def __init__(self, session: requests.Session, city: City, sources: dict[str, str]):
+        self.bucket = sources["overture_bucket"]
+        west, south, east, north = city.bbox
+        pad = CONTEXT_PADDING_DEG
+        self.bbox = (west - pad, south - pad, east + pad, north + pad)
+        self.release = sources["overture_release"]
+        if self.release == "latest":
+            self.release = self._latest_release(session)
+        self.filesystem = pafs.S3FileSystem(
+            anonymous=True,
+            region=sources["overture_region"],
+            proxy_options=os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"),
+            tls_ca_file_path=os.environ.get("AWS_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE"),
+        )
+
+    def _latest_release(self, session: requests.Session) -> str:
+        listing = download(session, f"https://{self.bucket}.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/")
+        prefixes = [e.text or "" for e in ElementTree.fromstring(listing).iter() if e.tag.endswith("}Prefix")]
+        return max(p.split("/")[1] for p in prefixes if re.match(r"release/\d", p))
+
+    def read(self, theme: str, kind: str, subtypes: list[str] | None = None) -> gpd.GeoDataFrame:
+        log.info("Overture %s: %s/%s", self.release, theme, kind)
+        west, south, east, north = self.bbox
+        where = (
+            (pc.field("bbox", "xmin") < east)
+            & (pc.field("bbox", "xmax") > west)
+            & (pc.field("bbox", "ymin") < north)
+            & (pc.field("bbox", "ymax") > south)
+        )
+        if subtypes:
+            where &= pc.field("subtype").isin(subtypes)
+        try:
+            table = ds.dataset(
+                f"{self.bucket}/release/{self.release}/theme={theme}/type={kind}/",
+                filesystem=self.filesystem,
+                format="parquet",
+            ).to_table(
+                columns={
+                    "id": pc.field("id"),
+                    "subtype": pc.field("subtype"),
+                    "class": pc.field("class"),
+                    "name": pc.field("names", "primary"),
+                    "geometry": pc.field("geometry"),
+                },
+                filter=where,
+            )
+        except OSError as error:
+            raise SourceUnavailable(f"Overture {theme}/{kind}: {error}") from error
+        frame = table.to_pandas()
+        geometry = shapely.from_wkb(frame.pop("geometry").to_numpy())
+        # Sorting makes the outputs independent of the order S3 returns files in.
+        return gpd.GeoDataFrame(frame, geometry=geometry, crs=WGS84).sort_values("id", ignore_index=True)
+
+    def boundary(self, city: City) -> gpd.GeoDataFrame:
+        areas = self.read("divisions", "division_area", ["locality", "county", "localadmin"])
+        matches = areas[areas["name"].map(lambda n: fold(n or "")) == fold(city.municipality)]
+        matches = matches[matches.intersects(shapely.Point(city.center).buffer(0.05))]
+        if matches.empty:
+            raise SourceUnavailable(f"Overture has no boundary for {city.municipality!r}")
+        return gpd.GeoDataFrame(geometry=[matches.union_all()], crs=WGS84)
+
+    def clipped(self, theme: str, kind: str, subtypes: list[str] | None = None) -> gpd.GeoDataFrame:
+        frame = self.read(theme, kind, subtypes)
+        frame.geometry = shapely.make_valid(frame.geometry.to_numpy())
+        return frame.clip(shapely.box(*self.bbox), sort=True).reset_index(drop=True)
+
+
+# --- Sample data ------------------------------------------------------------------
+
+
+def fixture_tracts(city: City, boundary: gpd.GeoDataFrame, roads: gpd.GeoDataFrame | None) -> gpd.GeoDataFrame:
+    """Deterministic stand-in for the census table, seeded by the IBGE code.
+
+    Tracts are small H3 cells that contain streets, with block faces proportional to street length.
+    The percentage of faces with trees is smooth random noise shifted to the configured city mean:
+    it has the shape of real data, but says nothing about any actual neighborhood.
+    """
+    rng = np.random.default_rng(int(city.ibge_code))
+    polygon = boundary.union_all()
+    inside = set(h3.geo_to_cells(polygon, FIXTURE_TRACT_RESOLUTION))
+
+    if roads is not None and not roads.empty:
+        streets = roads[roads["class"].isin(FIXTURE_ROAD_CLASSES)].to_crs(city.epsg)
+        lines = streets.geometry.explode(ignore_index=True)
+        step = 10.0
+        points = np.concatenate([shapely.line_interpolate_point(g, np.arange(step / 2, g.length, step)) for g in lines])
+        located = gpd.GeoSeries(points, crs=city.epsg).to_crs(WGS84)
+        cells = pd.Series([h3.latlng_to_cell(y, x, FIXTURE_TRACT_RESOLUTION) for x, y in zip(located.x, located.y)])
+        street_length = cells.value_counts().sort_index() * step
+        street_length = street_length[street_length.index.isin(inside)]
+        faces = np.maximum(1, np.rint(street_length / FIXTURE_FACE_LENGTH_M)).astype(int)
+    else:
+        faces = pd.Series(10, index=sorted(inside))
+
+    lat, lng = np.array([h3.cell_to_latlng(c) for c in faces.index]).T
+    west, south, east, north = city.bbox
+    bumps = rng.uniform([west, south, -1.6, 0.012], [east, north, 1.6, 0.045], size=(45, 4))
+    noise = sum(w * np.exp(-((lng - x) ** 2 + (lat - y) ** 2) / (2 * s**2)) for x, y, w, s in bumps)
+    noise = noise + rng.normal(0, 0.45, len(faces))
+
+    # Bisect the logistic intercept so the face-weighted mean equals the configured value.
+    target = city.fixture["street_arborization_mean_pct"] / 100
+    low, high = -15.0, 15.0
+    for _ in range(60):
+        middle = (low + high) / 2
+        mean = np.average(1 / (1 + np.exp(-(noise + middle))), weights=faces)
+        low, high = (middle, high) if mean < target else (low, middle)
+    probability = 1 / (1 + np.exp(-(noise + low)))
+
+    return gpd.GeoDataFrame(
+        {
+            "tract_id": [f"SAMPLE-{c}" for c in faces.index],
+            "faces_with_trees": rng.binomial(faces.to_numpy(), probability).astype(float),
+            "faces_total": faces.to_numpy().astype(float),
+            "neighborhood_name": pd.Series([None] * len(faces), dtype=object),
+        },
+        geometry=[shapely.Polygon([(x, y) for y, x in h3.cell_to_boundary(c)]) for c in faces.index],
+        crs=WGS84,
+    )
+
+
+# --- Orchestration ------------------------------------------------------------------
+
+
+def published_data_is_real(city: City) -> bool:
+    path = city.web_dir / f"{city.id}_metrics.json"
+    return path.exists() and not read_json(path)["provenance"]["street_arborization_pct"]["is_fixture"]
+
+
+def fetch_city(city: City, sources: dict[str, str], offline: bool) -> None:
+    session = http_session()
+    today = date.today().isoformat()
+    provenance: dict[str, dict[str, Any]] = {}
+    layers: dict[str, gpd.GeoDataFrame] = {}
+
+    def attempt(label: str, loader):
+        if offline:
+            return None
+        try:
+            return loader()
+        except SourceUnavailable as error:
+            log.warning("%s unavailable: %s", label, error)
+            return None
+
+    overture = attempt("Overture Maps", lambda: Overture(session, city, sources))
+    overture_source = {
+        "source": "Overture Maps Foundation / © OpenStreetMap contributors",
+        "url": "https://overturemaps.org",
+        "license": "ODbL 1.0",
+        "capture_date": overture.release[:10] if overture else None,
+        "retrieved_at": today,
+        "is_fixture": False,
+    }
+
+    if overture:
+        for name, args in {
+            "places": ("divisions", "division", SETTLEMENT_SUBTYPES),
+            "roads": ("transportation", "segment", ["road"]),
+            "water": ("base", "water", None),
+            "parks": ("base", "land_use", ["park", "protected"]),
+        }.items():
+            layer = attempt(f"Overture {name}", lambda args=args: overture.clipped(*args))
+            if layer is not None:
+                layers[name] = layer
+                provenance[name] = overture_source
+
+    boundary = attempt("IBGE boundary", lambda: fetch_ibge_boundary(session, city, sources))
+    if boundary is not None:
+        provenance["boundary"] = {
+            "source": "IBGE, Malha Municipal",
+            "url": "https://servicodados.ibge.gov.br/api/docs/malhas",
+            "license": "IBGE open data",
+            "capture_date": None,
+            "retrieved_at": today,
+            "is_fixture": False,
+        }
+    elif overture and (boundary := attempt("Overture boundary", lambda: overture.boundary(city))) is not None:
+        provenance["boundary"] = overture_source
+    else:
+        boundary = gpd.GeoDataFrame(geometry=[shapely.box(*city.bbox)], crs=WGS84)
+        provenance["boundary"] = {
+            "source": "Sample data: bounding box, not the municipal boundary",
+            "url": None,
+            "license": None,
+            "capture_date": None,
+            "retrieved_at": today,
+            "is_fixture": True,
+        }
+    layers["boundary"] = boundary
+
+    tracts = attempt("IBGE Censo 2022", lambda: fetch_ibge_tracts(session, city, sources))
+    is_fixture = tracts is None
+    if is_fixture and not offline and published_data_is_real(city):
+        raise SystemExit(
+            f"{city.id}: IBGE is unavailable and the published data is real, so it was left untouched. "
+            "Try again later, or pass --offline to replace it with sample data."
+        )
+    layers["tracts"] = fixture_tracts(city, boundary, layers.get("roads")) if tracts is None else tracts
+    provenance["street_arborization_pct"] = {
+        "source": (
+            "Sample data (not real measurements)"
+            if is_fixture
+            else "IBGE, Censo 2022: Características Urbanísticas do Entorno dos Domicílios"
+        ),
+        "url": "https://www.ibge.gov.br/estatisticas/sociais/populacao/22827-censo-demografico-2022.html",
+        "license": None if is_fixture else "IBGE open data",
+        "capture_date": None if is_fixture else "2022",
+        "retrieved_at": today,
+        "is_fixture": is_fixture,
+        "spatial_resolution": "Synthetic, on H3 cells" if is_fixture else "Census tract, area-weighted to H3",
+        "note": (
+            "IBGE could not be reached. Values are generated and calibrated only to the city-wide mean."
+            if is_fixture
+            else "Share of block faces with at least one tree."
+        ),
+    }
+
+    city.raw_dir.mkdir(parents=True, exist_ok=True)
+    for stale in city.raw_dir.glob("*.parquet"):
+        stale.unlink()
+    for name, layer in layers.items():
+        layer.to_parquet(city.raw_dir / f"{name}.parquet")
+        log.info("%s: %d features", name, len(layer))
+    write_json(city.raw_dir / "provenance.json", provenance)
+    if is_fixture:
+        log.warning("%s: street_arborization_pct is SAMPLE DATA", city.name)
+
+
+def main() -> None:
+    args = parse_args(__doc__, offline="skip every download and build from sample data only")
+    config = load_config()
+    for city in select_cities(config, args.city):
+        log.info("== %s ==", city.name)
+        fetch_city(city, config["sources"], args.offline)
+
+
+if __name__ == "__main__":
+    main()

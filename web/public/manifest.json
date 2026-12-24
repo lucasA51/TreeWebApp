@@ -1,0 +1,10 @@
+{
+  "name": "Arbor Dashboard",
+  "short_name": "Arbor",
+  "description": "Urban tree coverage and heat, mapped block by block",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e1216",
+  "theme_color": "#0e1216",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
