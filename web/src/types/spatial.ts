@@ -1,0 +1,80 @@
+/**
+ * The data contract between the ETL and the client. CityConfig and H3CellMetrics are locked:
+ * etl/tests/test_pipeline.py fails if H3CellMetrics and the ETL's field list drift apart.
+ */
+
+export interface CityConfig {
+  id: string;
+  name: string;
+  ibge_code: string;
+  center: [number, number]; // [lng, lat]
+  zoom: number;
+  bbox: [number, number, number, number]; // [minLng, minLat, maxLng, maxLat]
+}
+
+export interface H3CellMetrics {
+  h3_index: string;
+  resolution: 8 | 9;
+  neighborhood_id: string;
+  neighborhood_name: string;
+  // Greenery & canopy
+  tree_count_osm: number; // Count of OSM natural=tree nodes
+  street_arborization_pct: number; // % of IBGE Censo 2022 block-faces with >= 1 tree
+  ndvi_mean: number; // Sentinel-2 mean NDVI [-1, 1]
+  canopy_cover_pct: number; // MapBiomas / NDVI thresholded canopy % [0, 100]
+  green_area_per_capita_m2: number; // m² per inhabitant
+  // Thermal & climate
+  lst_celsius: number; // Landsat 8/9 Land Surface Temperature (°C)
+  uhi_anomaly_delta_t: number; // Cell LST minus municipal mean LST (°C)
+  heat_index_celsius: number; // Perceived temperature combining LST + humidity
+  // Urban context & actionability
+  impervious_pct: number; // Built-up / asphalt surface % [0, 100]
+  population_density: number; // Inhabitants per km² (IBGE)
+  income_tier: 1 | 2 | 3 | 4 | 5; // IBGE census tract socioeconomic quintile
+  priority_planting_score: number; // Normalized [0, 100]: Heat Anomaly * Pop Density * (1 - Canopy)
+}
+
+export type CellIdentityKey = "h3_index" | "resolution" | "neighborhood_id" | "neighborhood_name";
+export type MetricKey = Exclude<keyof H3CellMetrics, CellIdentityKey>;
+
+/** A loaded cell. A metric is null where its source has no value, or is not ingested yet. */
+export type H3CellRecord = Pick<H3CellMetrics, CellIdentityKey> & {
+  [K in MetricKey]: H3CellMetrics[K] | null;
+};
+
+export interface Provenance {
+  source: string;
+  url: string | null;
+  license: string | null;
+  capture_date: string | null;
+  retrieved_at: string;
+  is_fixture: boolean; // true: generated sample data, not measurements
+  spatial_resolution?: string;
+  note?: string;
+}
+
+/** <city>_metrics.json: one array per field, all in the same cell order. */
+export interface MetricsFile {
+  schema_version: 1;
+  city_id: string;
+  available_metrics: MetricKey[];
+  provenance: Partial<Record<MetricKey, Provenance>>;
+  context_provenance: Record<string, Provenance>;
+  columns: { [K in CellIdentityKey]: H3CellMetrics[K][] } & {
+    [K in MetricKey]?: (H3CellMetrics[K] | null)[];
+  };
+}
+
+/** Which H3 resolution the tiles hold at which zooms. */
+export interface GridLevel {
+  resolution: H3CellMetrics["resolution"];
+  min_zoom: number;
+  max_zoom: number;
+}
+
+/** cities.json, generated from etl/config/cities.yaml. */
+export interface CityIndex {
+  default_city: string;
+  grid: GridLevel[];
+  cities: CityConfig[];
+}

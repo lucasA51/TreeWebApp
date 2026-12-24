@@ -1,0 +1,15 @@
+# Python 3.11+. The tippecanoe CLI (https://github.com/felt/tippecanoe) is also required.
+geopandas>=1.0
+h3>=4.1
+numpy>=1.26
+openpyxl>=3.1      # reads IBGE's variable dictionaries
+pyarrow>=17
+pyogrio>=0.9
+PyYAML>=6
+rasterio>=1.4      # Phase 2: Sentinel-2 / Landsat rasters
+requests>=2.32
+shapely>=2.0
+# Tests
+pytest>=8
+pmtiles>=3.4
+mapbox-vector-tile>=2.1

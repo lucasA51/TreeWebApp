@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# ETL intermediates (rebuilt by etl/scripts); exported web/public/data is committed
+etl/data/
+# Web
+node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+*.tsbuildinfo
+.env*.local
+.DS_Store

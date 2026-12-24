@@ -1,0 +1,37 @@
+# Single source of truth for every city. Add a block under `cities` to add a city:
+# neither the ETL scripts nor the web app contain city-specific values.
+
+sources:
+  ibge_boundary: "https://servicodados.ibge.gov.br/api/v3/malhas/municipios/{ibge_code}?formato=application/vnd.geo%2Bjson&qualidade=maxima"
+  ibge_tracts: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/malha_com_atributos/setores/gpkg/UF/{uf}/{uf}_setores_CD2022.gpkg"
+  ibge_block_faces: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios_Caracteristicas_urbanisticas_do_entorno_dos_domicilios/Agregados_por_Setor_csv/Agregados_por_setores_entorno_faces_BR.zip"
+  ibge_block_faces_dictionary: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios_Caracteristicas_urbanisticas_do_entorno_dos_domicilios/dicionarios_de_dados_entorno.zip"
+  overture_bucket: "overturemaps-us-west-2"
+  overture_region: "us-west-2"
+  overture_release: "latest"      # Overture deletes old releases, so "latest" is resolved at run time
+
+grid:
+  # H3 resolution -> map zooms at which the web app shows it
+  - { resolution: 8, min_zoom: 6, max_zoom: 11 }
+  - { resolution: 9, min_zoom: 12, max_zoom: 12 }   # overzoomed by the client beyond 12
+
+# A cell with fewer block faces than this gets null, not an unstable percentage.
+min_block_faces: 3
+
+default_city: sao-luis
+
+cities:
+  - id: sao-luis
+    name: "São Luís, MA"
+    municipality: "São Luís"      # name used to match the Overture boundary
+    uf: MA
+    ibge_code: "2111300"
+    epsg: 31983                   # SIRGAS 2000 / UTM 23S, for areas and distances
+    center: [-44.2825, -2.5307]
+    zoom: 11
+    bbox: [-44.42, -2.83, -44.13, -2.46]
+    fixture:
+      # City-wide mean the sample data is calibrated to when IBGE is unreachable.
+      # Press report of the Censo 2022 capitals ranking:
+      # https://oimparcial.com.br/noticias/2025/05/34-das-vias-de-sao-luis-tem-apenas-uma-arvore/
+      street_arborization_mean_pct: 34.3

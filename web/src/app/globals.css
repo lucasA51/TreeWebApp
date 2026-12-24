@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface: #0e1216;
+  --color-panel: #151a1f;
+  --color-line: #2c353d;
+  --color-ink: #f2f5f7;
+  --color-muted: #a3b0ba;
+  --color-warn: #f5b83d;
+  --color-danger: #ff8f7d;
+  --font-sans: system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+body {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+/* MapLibre's controls ship light only. */
+.maplibregl-ctrl-group {
+  background: #1b2127 !important;
+}
+.maplibregl-ctrl-group button + button {
+  border-color: var(--color-line) !important;
+}
+.maplibregl-ctrl-group .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+.maplibregl-ctrl-attrib {
+  background: #151a1fcc !important;
+  color: var(--color-muted) !important;
+}
+.maplibregl-ctrl-attrib a {
+  color: inherit !important;
+}
+.maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
