@@ -4,7 +4,7 @@ An interactive map of urban tree coverage and heat, starting with São Luís, Ma
 
 **Status: Phase 1 of 5.** The map shows street arborization on H3 hexagons. Heat, canopy, climate charts and comparison come in later phases.
 
-> The street arborization values in this repository are **sample data** unless `is_fixture` is `false` in `web/public/data/<city>/<city>_metrics.json`. The app shows a warning while they are.
+Street arborization is the share of block faces with at least one tree, from IBGE's Censo 2022. If the pipeline has to fall back to generated values, `is_fixture` is `true` in `web/public/data/<city>/<city>_metrics.json` and the app shows a "Sample data" warning.
 
 ## Run the web app
 

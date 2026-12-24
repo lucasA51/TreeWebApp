@@ -20,7 +20,7 @@ export function MapLegend() {
       </div>
       <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
         <span aria-hidden className="inline-block size-2.5 rounded-sm border border-muted/60" />
-        Outline only: too few block faces
+        Outline only: too little data
       </p>
       {provenance && (
         <dl className="mt-2 border-t border-line pt-2 text-xs text-muted">

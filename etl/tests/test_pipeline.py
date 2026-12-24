@@ -33,18 +33,19 @@ def zipped(files: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-# --- IBGE parsing (against synthetic files in the documented layout) ---
+# --- IBGE parsing (synthetic files in IBGE's layout) ---
 
 
-def test_tree_variables_ignores_unrelated_and_undeclared_rows():
+def test_tree_variables_reads_the_ibge_wording():
     rows = [
-        ("V1", "Existência de arborização - 1 ou 2 árvores"),
-        ("V2", "Existência de arborização - 3 ou mais árvores"),
-        ("V3", "Existência de arborização - Não existe"),
-        ("V4", "Existência de arborização - Sem declaração"),
-        ("V5", "Existência de calçada - Não existe"),
+        ("V05429", "[FACE COM RAMPA PARA CADEIRANTE - SALTADO]"),
+        ("V05430", "[FACE COM ARBORIZAÇÃO - SEM ÁRVORES]"),
+        ("V05431", "[FACE COM ARBORIZAÇÃO - DE 1 A 2 ÁRVORES]"),
+        ("V05432", "[FACE COM ARBORIZAÇÃO - DE 3 A 4 ÁRVORES]"),
+        ("V05433", "[FACE COM ARBORIZAÇÃO - 5 OU MAIS ÁRVORES]"),
+        ("V05434", "[FACE COM ARBORIZAÇÃO - SALTADO]"),
     ]
-    assert fetch.tree_variables(rows) == (["V1", "V2"], "V3")
+    assert fetch.tree_variables(rows) == (["V05431", "V05432", "V05433"], "V05430")
 
 
 def test_tree_variables_refuses_an_ambiguous_dictionary():
