@@ -51,11 +51,11 @@ export default function BottomSheet({ level, onLevelChange }: { level: SheetLeve
               <Drawer.Content
                 aria-describedby={undefined}
                 data-level={level}
-                className="fixed inset-x-0 bottom-0 z-20 mx-auto flex h-full max-w-2xl flex-col rounded-t-2xl border-x border-t border-line bg-panel shadow-2xl outline-none"
+                className="fixed inset-x-0 bottom-0 z-20 mx-auto flex h-full max-w-2xl flex-col rounded-t-2xl border-x border-t border-edge bg-panel shadow-2xl outline-none"
               >
                 <Drawer.Title className="sr-only">Analytics</Drawer.Title>
                 <div className="relative shrink-0 border-b border-line px-4 pt-4" style={{ height: HEADER_HEIGHT }}>
-                  <span aria-hidden className="absolute inset-x-0 top-1.5 mx-auto h-1 w-9 rounded-full bg-muted/60" />
+                  <span aria-hidden className="absolute inset-x-0 top-1.5 mx-auto h-1 w-9 rounded-full bg-control" />
                   <KpiBar view={scope.view} />
                   <Drawer.Handle className="sheet-handle" />
                 </div>
@@ -83,7 +83,7 @@ export default function BottomSheet({ level, onLevelChange }: { level: SheetLeve
             onClick={() => choose(id)}
             className="flex flex-col items-center justify-center gap-1 text-xs text-muted aria-[current=true]:text-ink"
           >
-            <span className={`rounded-full px-3.5 py-0.5 ${panel === id && level !== "peek" ? "bg-accent/35" : ""}`}>
+            <span className={`rounded-full px-3.5 py-0.5 ${panel === id && level !== "peek" ? "bg-raised" : ""}`}>
               <Icon aria-hidden className="size-5" />
             </span>
             {label}

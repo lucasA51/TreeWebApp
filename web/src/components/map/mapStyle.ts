@@ -1,4 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
+import { LAND } from "@/components/map/colorScale";
 import { archiveSourceUrl } from "@/lib/archives";
 import { cityFileUrl } from "@/lib/data";
 import type { GridLevel } from "@/types/spatial";
@@ -12,9 +13,10 @@ export const LABEL_LAYER = "places";
 
 export const cellSourceLayer = (level: GridLevel) => `h3_r${level.resolution}`;
 
-const LAND = "#161b20";
-const WATER = "#0b0f13";
-const PARK = "#18231f";
+const WATER = "#0a1016";
+const PARK = "#1c2822";
+/** Land and water are nearly the same tone, so a thin line draws the shore. */
+const COAST = "#7f95a3";
 
 /** Where each source of the style finds a city's tiles. */
 export const sourceUrls = (cityId: string) => ({
@@ -42,6 +44,17 @@ export function buildMapStyle(cityId: string, grid: GridLevel[]): StyleSpecifica
       { id: "land", type: "background", paint: { "background-color": LAND } },
       { id: "parks", type: "fill", source: BASEMAP_SOURCE, "source-layer": "parks", paint: { "fill-color": PARK } },
       { id: "water", type: "fill", source: BASEMAP_SOURCE, "source-layer": "water", paint: { "fill-color": WATER } },
+      {
+        id: "coast",
+        type: "line",
+        source: BASEMAP_SOURCE,
+        "source-layer": "water",
+        paint: {
+          "line-color": COAST,
+          "line-opacity": 0.45,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.5, 14, 1.25],
+        },
+      },
       {
         id: "waterway",
         type: "line",
@@ -107,13 +120,18 @@ export function buildMapStyle(cityId: string, grid: GridLevel[]): StyleSpecifica
         minzoom: 11,
         layout: {
           "text-field": ["get", "name"],
-          "text-font": ["sans-serif"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 11, 11, 16, 15],
+          "text-font": ["Inter"], // MapLibre draws labels with the page's own fonts
+          "text-size": ["interpolate", ["linear"], ["zoom"], 11, 11, 16, 14],
           "text-max-width": 7,
           "text-padding": 8,
           "symbol-sort-key": ["match", ["get", "subtype"], "macrohood", 0, 1],
         },
-        paint: { "text-color": "#f2f5f7", "text-halo-color": "#0e1216", "text-halo-width": 1.4 },
+        paint: {
+          "text-color": "#f2f5f7",
+          "text-halo-color": "rgba(12,16,20,0.85)",
+          "text-halo-width": 1.25,
+          "text-halo-blur": 0.25,
+        },
       },
     ],
   };

@@ -1,5 +1,6 @@
 import { Pin } from "lucide-react";
 import { useMemo, useState } from "react";
+import { cssColor, RAMPS, rampColor } from "@/components/map/colorScale";
 import { METRIC_TEXT } from "@/components/map/layers";
 import type { CityData } from "@/lib/data";
 import { useMapStore } from "@/store/useMapStore";
@@ -68,14 +69,14 @@ export function PrioritiesPanel({ onShowMap }: { onShowMap: () => void }) {
       <p className="mt-0.5 text-xs text-muted">
         The top {LENGTH} by priority: hot, crowded places with little canopy. A neighborhood&apos;s score is the average of its hexagons.
       </p>
-      <div role="group" aria-label="Rank by" className="mt-2 grid grid-cols-2 gap-1 rounded-lg border border-line p-1">
+      <div role="group" aria-label="Rank by" className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-surface p-1">
         {VIEWS.map(({ id, label }) => (
           <button
             key={id}
             type="button"
             aria-pressed={view === id}
             onClick={() => setView(id)}
-            className="h-10 rounded-md text-sm text-muted aria-pressed:bg-line aria-pressed:font-medium aria-pressed:text-ink lg:h-8"
+            className="h-10 rounded-md text-sm text-muted hover:text-ink aria-pressed:bg-raised aria-pressed:font-medium aria-pressed:text-ink lg:h-8 lg:text-ui"
           >
             {label}
           </button>
@@ -85,15 +86,15 @@ export function PrioritiesPanel({ onShowMap }: { onShowMap: () => void }) {
       <ol className="mt-2 divide-y divide-line">
         {entries.map(({ id, name, score, canopy_cover_pct, uhi_anomaly_delta_t, extra }, index) => (
           <li key={id} className="flex items-center gap-1">
-            <button type="button" onClick={() => show(id)} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg py-2 text-left hover:bg-line/40">
+            <button type="button" onClick={() => show(id)} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg py-2 text-left hover:bg-raised">
               <span className="w-5 shrink-0 pt-0.5 text-right text-xs tabular-nums text-muted">{index + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2 text-sm">
                   <span className="truncate font-medium text-ink">{name}</span>
                   <span className="font-semibold tabular-nums text-ink">{score.toFixed(0)}</span>
                 </span>
-                <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-line">
-                  <span className="block h-full rounded-full bg-warm" style={{ width: `${score}%` }} />
+                <span aria-hidden className="mt-1.5 block h-1 rounded-full bg-track">
+                  <span className="block h-full rounded-full" style={{ width: `${score}%`, background: cssColor(rampColor(RAMPS.priority, score)) }} />
                 </span>
                 <span className="mt-1 block truncate text-xs text-muted">
                   {[
@@ -112,7 +113,7 @@ export function PrioritiesPanel({ onShowMap }: { onShowMap: () => void }) {
                 aria-pressed={pins.includes(id)}
                 aria-label={`Compare ${name}`}
                 onClick={() => togglePin(id)}
-                className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink aria-pressed:bg-accent/25 aria-pressed:text-ink"
+                className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-raised hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink"
               >
                 <Pin aria-hidden className="size-4" />
               </button>

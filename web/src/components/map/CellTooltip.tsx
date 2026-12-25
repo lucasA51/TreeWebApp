@@ -29,7 +29,7 @@ export function CellTooltip({ ref }: { ref: Ref<HTMLDivElement> }) {
     <div
       ref={ref}
       role="status"
-      className={`pointer-events-none absolute left-0 top-0 z-10 w-60 rounded-lg border border-line bg-panel px-3 py-2 text-sm shadow-xl will-change-transform ${cell ? "" : "invisible"}`}
+      className={`pointer-events-none absolute left-0 top-0 z-10 w-60 rounded-lg border border-edge bg-panel px-3 py-2.5 text-ui shadow-float will-change-transform ${cell ? "" : "invisible"}`}
     >
       <p className="truncate font-medium text-ink">{cell?.neighborhood_name ?? "\u00a0"}</p>
       <dl className="mt-1 space-y-0.5">

@@ -8,8 +8,8 @@ const monthName = (month: number, width: "short" | "long") =>
   new Date(Date.UTC(2000, month - 1)).toLocaleString("en", { month: width, timeZone: "UTC" });
 
 const COLUMNS: readonly { key: keyof ClimateValues; label: string; unit: string; digits: number }[] = [
-  { key: "heat_index_max_c", label: "Feels like, daily high", unit: " °C", digits: 1 },
-  { key: "temperature_max_c", label: "Air, daily high", unit: " °C", digits: 1 },
+  { key: "heat_index_max_c", label: "Feels like, daily high", unit: "\u00a0°C", digits: 1 },
+  { key: "temperature_max_c", label: "Air, daily high", unit: "\u00a0°C", digits: 1 },
   { key: "humidity_pct", label: "Humidity", unit: "%", digits: 0 },
   { key: "wind_speed_ms", label: "Wind", unit: " m/s", digits: 1 },
   { key: "rainfall_mm", label: "Rainfall", unit: " mm", digits: 0 },
@@ -18,7 +18,7 @@ const COLUMNS: readonly { key: keyof ClimateValues; label: string; unit: string;
 function buildOption({ climatology, monthly }: ClimateSeries): ChartOption {
   const months = climatology.map(({ month }) => monthName(month, "short"));
   // One color per month: a tint behind the rainy ones.
-  const seasons = climatology.map(({ is_rainy }) => (is_rainy ? "rgba(63,143,208,0.13)" : "transparent"));
+  const seasons = climatology.map(({ is_rainy }) => (is_rainy ? "rgba(80,166,230,0.12)" : "transparent"));
   const monthAxis = {
     ...AXIS_STYLE,
     type: "category" as const,
@@ -119,12 +119,12 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
     <section aria-label="Seasonal climate" className="px-4 py-3">
       <h2 className="text-sm font-semibold text-ink">Climate through the year</h2>
       <p className="mt-0.5 text-xs text-muted">
-        Dry-season afternoons reach {dryAir} °C and feel like {dryFeels} °C. Rainy-season ones reach {rainyAir} °C but feel like{" "}
-        {rainyFeels} °C.
+        Dry-season afternoons reach {dryAir}&nbsp;°C and feel like {dryFeels}&nbsp;°C. Rainy-season ones reach {rainyAir}&nbsp;°C but feel like{" "}
+        {rainyFeels}&nbsp;°C.
       </p>
       <div ref={elementRef} role="img" aria-label="Monthly daily high, feels-like high and rainfall. The table below has the values." className="mt-2 h-64 w-full" />
       <p className="flex items-center gap-1.5 text-xs text-muted">
-        <span aria-hidden className="size-2.5 rounded-sm bg-[rgb(63_143_208/0.35)]" />
+        <span aria-hidden className="size-2.5 rounded-sm bg-rain/35" />
         Rainy season: months with more than a twelfth of the year&apos;s rain
       </p>
       <details className="mt-2 text-xs text-muted">
@@ -151,7 +151,7 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
         </table>
       </details>
       <p className="mt-2 text-xs text-muted">
-        <a href={url ?? undefined} target="_blank" rel="noreferrer" className="text-ink underline decoration-line underline-offset-2">
+        <a href={url ?? undefined} target="_blank" rel="noreferrer" className="text-ink underline decoration-edge underline-offset-2">
           {source}
         </a>
         , {capture_date}. {spatial_resolution}. {note}

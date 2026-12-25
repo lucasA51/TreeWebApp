@@ -12,7 +12,7 @@ export default function Sidebar() {
   if (open) return <OpenSidebar onCollapse={() => setOpen(false)} />;
   return (
     <aside aria-label="Analytics" className="shrink-0 border-l border-line bg-panel p-2">
-      <button type="button" onClick={() => setOpen(true)} aria-label="Show analytics" title="Show analytics" className="rounded-lg p-2 text-muted hover:text-ink">
+      <button type="button" onClick={() => setOpen(true)} aria-label="Show analytics" title="Show analytics" className="rounded-lg p-2 text-muted hover:bg-raised hover:text-ink">
         <PanelRightOpen aria-hidden className="size-5" />
       </button>
     </aside>
@@ -28,7 +28,7 @@ function OpenSidebar({ onCollapse }: { onCollapse: () => void }) {
         <div className="min-w-0 flex-1">
           <KpiBar view={scope.view} />
         </div>
-        <button type="button" onClick={onCollapse} aria-label="Hide analytics" title="Hide analytics" className="-mr-2 -mt-1 rounded-lg p-2 text-muted hover:text-ink">
+        <button type="button" onClick={onCollapse} aria-label="Hide analytics" title="Hide analytics" className="-mr-2 -mt-1 rounded-lg p-2 text-muted hover:bg-raised hover:text-ink">
           <PanelRightClose aria-hidden className="size-5" />
         </button>
       </div>
@@ -39,7 +39,7 @@ function OpenSidebar({ onCollapse }: { onCollapse: () => void }) {
             type="button"
             aria-current={panel === id}
             onClick={() => setPanel(id)}
-            className="h-10 border-b-2 border-transparent text-sm text-muted hover:text-ink aria-[current=true]:border-accent aria-[current=true]:font-medium aria-[current=true]:text-ink"
+            className="h-10 border-b-2 border-transparent text-sm text-muted hover:text-ink aria-[current=true]:border-ink aria-[current=true]:font-medium aria-[current=true]:text-ink"
           >
             {label}
           </button>
