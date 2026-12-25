@@ -20,7 +20,7 @@ function describe({ n, pearson, slope }: Correlation): string {
   if (size < 0.2) return "Canopy and ground temperature show no clear link here.";
   const strength = size >= 0.7 ? "strong" : size >= 0.4 ? "moderate" : "weak";
   const change = Math.abs(slope * 10).toFixed(1);
-  return `A ${strength} link: each 10 points more canopy goes with ground ${change} °C ${slope < 0 ? "cooler" : "hotter"}.`;
+  return `A ${strength} link: each 10 points more canopy goes with ground ${change}\u00a0°C ${slope < 0 ? "cooler" : "hotter"}.`;
 }
 
 /** How canopy relates to ground temperature in the current scope. */
@@ -40,7 +40,7 @@ export function HeatPanel({ scope: { view, listCells } }: { scope: Scope }) {
             type="button"
             aria-pressed={isPinned}
             onClick={() => togglePin(neighborhoodId)}
-            className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-ink aria-pressed:border-accent aria-pressed:bg-accent/25 lg:h-9"
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-ink hover:bg-raised aria-pressed:border-ink aria-pressed:bg-raised lg:h-9"
           >
             <Pin aria-hidden className="size-3.5" />
             Compare
@@ -66,7 +66,7 @@ export function HeatPanel({ scope: { view, listCells } }: { scope: Scope }) {
                 <button
                   type="button"
                   onClick={() => setSelected([])}
-                  className="h-11 shrink-0 rounded-lg border border-line px-2.5 text-ink lg:h-9"
+                  className="h-11 shrink-0 rounded-lg border border-edge px-2.5 text-ink hover:bg-raised lg:h-9"
                 >
                   Clear selection
                 </button>

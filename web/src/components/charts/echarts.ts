@@ -29,21 +29,24 @@ const MAX_PIXEL_RATIO = 2;
 
 /** The values of the theme in globals.css, which a canvas cannot read. */
 export const COLORS = {
-  panel: "#151a1f",
-  line: "#2c353d",
+  panel: "#13181d",
+  edge: "rgba(255,255,255,0.15)",
+  grid: "rgba(255,255,255,0.07)",
   ink: "#f2f5f7",
-  muted: "#a3b0ba",
-  // Marks. Violet and orange stay apart under simulated color blindness (OKLab ΔE above 8).
+  muted: "#94a2ad",
   points: "#9085e9",
-  warm: "#dd7a2c",
-  rain: "#3f8fd0",
+  warm: "#e5812a",
+  rain: "#50a6e6",
 } as const;
 
-export const CHART_TEXT = { fontFamily: 'system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif' } as const;
+export const CHART_TEXT = { fontFamily: "Inter, system-ui, sans-serif" } as const;
+
+/** An axis label with a sign, and a real minus as in the tables: ECharts writes a hyphen. */
+export const signedTick = (value: number) => (value > 0 ? `+${value}` : String(value).replace("-", "−"));
 
 export const TOOLTIP_STYLE = {
   backgroundColor: COLORS.panel,
-  borderColor: COLORS.line,
+  borderColor: COLORS.edge,
   padding: [8, 12],
   textStyle: { color: COLORS.ink, fontSize: 12 },
   confine: true,
@@ -52,9 +55,9 @@ export const TOOLTIP_STYLE = {
 
 export const AXIS_STYLE = {
   axisLabel: { color: COLORS.muted, fontSize: 11 },
-  axisLine: { show: false, lineStyle: { color: COLORS.line } },
+  axisLine: { show: false, lineStyle: { color: COLORS.edge } },
   axisTick: { show: false },
-  splitLine: { lineStyle: { color: COLORS.line, width: 1 } },
+  splitLine: { lineStyle: { color: COLORS.grid, width: 1 } },
   nameTextStyle: { color: COLORS.muted, fontSize: 11 },
 } as const;
 

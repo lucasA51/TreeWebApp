@@ -1,17 +1,103 @@
 @import "tailwindcss";
 
 @theme {
-  --color-surface: #0e1216;
-  --color-panel: #151a1f;
-  --color-line: #2c353d;
+  /* Surfaces, from the deepest well to the layer nearest the reader. */
+  --color-surface: #0c1014;
+  --color-panel: #13181d;
+  --color-raised: #1e252b;
+  /* White with alpha, so that one hairline works on every surface. */
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-edge: rgb(255 255 255 / 0.15);
+  --color-track: rgb(255 255 255 / 0.12);
+  --color-control: rgb(255 255 255 / 0.36);
+  /* Controls are neutral. Every hue on screen is a measurement or a warning. */
   --color-ink: #f2f5f7;
-  --color-muted: #a3b0ba;
-  --color-accent: #2f9d8f;
-  --color-warm: #dd7a2c;
+  --color-soft: #c6ced5;
+  --color-muted: #94a2ad;
+  --color-warm: #e5812a;
   --color-cool: #9085e9;
+  --color-rain: #50a6e6;
   --color-warn: #f5b83d;
   --color-danger: #ff8f7d;
-  --font-sans: system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, serif;
+
+  /* The type scale, together with Tailwind's `text-xs` and `text-base`. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.125rem;
+  --text-finding: 1.0625rem;
+  --text-finding--line-height: 1.5rem;
+  --text-kpi: 1.625rem;
+  --text-kpi--line-height: 1.75rem;
+  --text-kpi--letter-spacing: -0.022em;
+  --text-kpi--font-weight: 600;
+
+  --shadow-float: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+}
+
+/* Cards that stand still over the map. Opaque unless the device can afford the blur. */
+@utility glass {
+  background-color: var(--color-panel);
+  border: 1px solid var(--color-edge);
+  box-shadow: var(--shadow-float);
+  @media (min-width: 1024px) and (hover: hover) and (prefers-reduced-transparency: no-preference) {
+    @supports (backdrop-filter: blur(1px)) {
+      /* Below 82%, labels over the brightest hexagons fall under a contrast of 4.5. */
+      background-color: color-mix(in srgb, var(--color-panel) 88%, transparent);
+      backdrop-filter: blur(12px) saturate(1.4);
+    }
+  }
+}
+
+/* A range input that looks the same on every system. `--fill` is its value, as a percentage. */
+@utility slider {
+  appearance: none;
+  height: 1.5rem;
+  background: transparent;
+  cursor: pointer;
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--color-ink) var(--fill), var(--color-control) var(--fill));
+  }
+  &::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--color-ink) var(--fill), var(--color-control) var(--fill));
+  }
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border-radius: 9999px;
+    background: var(--color-ink);
+    box-shadow: 0 0 0 3px var(--color-panel);
+  }
+  &::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--color-ink);
+    box-shadow: 0 0 0 3px var(--color-panel);
+  }
+}
+
+@layer base {
+  :where(button, a, select, summary, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  :where(button, a, select, summary) {
+    transition: color 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out;
+  }
+  :where(button):active:not(:disabled) {
+    transform: scale(0.98);
+  }
 }
 
 :root {
@@ -21,6 +107,7 @@
 body {
   background: var(--color-surface);
   color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* The drag area of the bottom sheet covers its whole header. */
@@ -52,26 +139,36 @@ body {
 }
 
 /* MapLibre's controls ship light only, and too small for thumbs. */
+.maplibregl-ctrl-group {
+  background: var(--color-panel) !important;
+  border: 1px solid var(--color-edge);
+  border-radius: 12px !important;
+  box-shadow: var(--shadow-float) !important;
+  overflow: hidden;
+}
 .maplibregl-ctrl-group button {
   width: 40px !important;
   height: 40px !important;
 }
-.maplibregl-ctrl-group {
-  background: #1b2127 !important;
+.maplibregl-ctrl-group button:hover {
+  background: var(--color-raised) !important;
 }
 .maplibregl-ctrl-group button + button {
   border-color: var(--color-line) !important;
 }
 .maplibregl-ctrl-group .maplibregl-ctrl-icon {
   filter: invert(1);
+  opacity: 0.8;
 }
 .maplibregl-ctrl-attrib {
-  background: #151a1fcc !important;
+  background: color-mix(in srgb, var(--color-panel) 80%, transparent) !important;
   color: var(--color-muted) !important;
+  font: 11px/20px var(--font-sans) !important;
 }
 .maplibregl-ctrl-attrib a {
   color: inherit !important;
 }
 .maplibregl-ctrl-attrib-button {
   filter: invert(1);
+  opacity: 0.55;
 }
