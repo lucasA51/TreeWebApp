@@ -1,5 +1,6 @@
 import { ChartScatter, CloudSun, Columns2, Layers, ListOrdered, type LucideIcon } from "lucide-react";
 import { SeasonalClimate } from "@/components/charts/SeasonalClimate";
+import { MethodologyButton } from "@/components/layout/Methodology";
 import { LayerList } from "@/components/map/LayerPanel";
 import { ComparePanel } from "@/components/panels/ComparePanel";
 import { HeatPanel } from "@/components/panels/HeatPanel";
@@ -27,7 +28,12 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
   const climate = useMapStore((state) => state.climate);
   switch (panel) {
     case "layers":
-      return <LayerList />;
+      return (
+        <>
+          <LayerList />
+          <MethodologyButton />
+        </>
+      );
     case "heat":
       return <HeatPanel scope={scope} />;
     case "priorities":

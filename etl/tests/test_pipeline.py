@@ -162,6 +162,14 @@ def test_temperature_composite_ignores_which_days_a_pixel_was_seen():
     assert np.allclose(result - result.mean(), pattern - pattern.mean(), atol=0.05)
 
 
+def test_scenes_of_one_pass_are_grouped():
+    def scene(platform: str, time: str) -> dict:
+        return {"properties": {"platform": platform, "datetime": time}}
+
+    north, other, south = scene("landsat-8", "2025-07-03T13:00:11Z"), scene("landsat-9", "2025-07-11T13:00:11Z"), scene("landsat-8", "2025-07-03T13:00:35Z")
+    assert imagery.group_passes([north, other, south]) == [[0, 2], [1]]
+
+
 def test_worldcover_tile_names():
     assert imagery.worldcover_tiles((-44.42, -2.83, -44.13, -2.46)) == ["S03W045"]
     assert imagery.worldcover_tiles((-49.4, -25.7, -49.1, -25.3)) == ["S27W051"]
@@ -215,6 +223,24 @@ def test_overpass_trees_are_parsed_and_partial_results_refused():
     assert fetch.fetch_overpass_trees(FakeOverpass({"elements": nodes}), city, sources)["id"].tolist() == ["n1", "n2"]
     with pytest.raises(common.SourceUnavailable):
         fetch.fetch_overpass_trees(FakeOverpass({"elements": nodes, "remark": "Query timed out"}), city, sources)
+
+
+# --- Neighborhood names ---
+
+
+def test_rural_cells_do_not_join_a_city_neighborhood():
+    epsg = CONFIG["cities"][0].epsg
+
+    def frame(rows: dict[str, tuple[float, float]], half: float) -> gpd.GeoDataFrame:
+        shapes = [shapely.Point(x, y).buffer(half, cap_style="square") for x, y in rows.values()]
+        return gpd.GeoDataFrame({"name": list(rows)}, geometry=shapes, crs=epsg)
+
+    cells = frame({"city": (0, 0), "near": (2000, 0), "far": (9000, 0)}, 500)
+    tracts = frame({"Centro": (0, 0)}, 900).rename(columns={"name": "neighborhood_name"})
+    places = frame({"Vila do Centro": (800, 0), "Centro": (3000, 0), "Povoado": (9500, 0)}, 1)
+    boundary = gpd.GeoDataFrame(geometry=[shapely.box(-1000, -1000, 10_000, 1000)], crs=epsg)
+    names = build.name_neighborhoods(cells, tracts, places, boundary, epsg)
+    assert names.tolist() == ["Centro", "Povoado", "Povoado"]
 
 
 # --- Sample data ---
@@ -293,15 +319,22 @@ def test_every_tree_is_in_the_last_zoom_and_in_the_counts(city):
     path = city.web_dir / f"{city.id}_trees.pmtiles"
     if not path.exists():
         pytest.skip("no mapped trees")
-    drawn = 0
+    drawn = []
     with path.open("rb") as handle:
-        for (zoom, _, _), body in all_tiles(MmapSource(handle)):
-            if zoom == export.TREES_ZOOMS[1]:
-                drawn += len(mapbox_vector_tile.decode(gzip.decompress(body))["trees"]["features"])
+        for (zoom, x, y), body in all_tiles(MmapSource(handle)):
+            if zoom != export.TREES_ZOOMS[1]:
+                continue
+            for tree in mapbox_vector_tile.decode(gzip.decompress(body), default_options={"y_coord_down": True})["trees"]["features"]:
+                right, down = (value / 4096 for value in tree["geometry"]["coordinates"])
+                lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (y + down) / 2**zoom))))
+                drawn.append((lat, (x + right) / 2**zoom * 360 - 180))
     columns = json.loads((city.web_dir / f"{city.id}_metrics.json").read_text(encoding="utf-8"))["columns"]
     for level in CONFIG["grid"]:
-        rows = zip(columns["tree_count_osm"], columns["resolution"])
-        assert sum(count for count, r in rows if r == level["resolution"]) == drawn
+        counts = {c: n for c, n, r in zip(columns["h3_index"], columns["tree_count_osm"], columns["resolution"]) if r == level["resolution"]}
+        # Hexagons that barely touch the municipality are left out, with their trees. A tree exactly
+        # on the edge of two tiles is drawn by both, in the same place.
+        counted = sum(h3.latlng_to_cell(lat, lng, level["resolution"]) in counts for lat, lng in drawn)
+        assert sum(counts.values()) == pytest.approx(counted, abs=2)
 
 
 @CITIES
