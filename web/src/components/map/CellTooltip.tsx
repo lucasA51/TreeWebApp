@@ -17,7 +17,10 @@ export function moveTooltip(element: HTMLDivElement | null, x: number, y: number
 /** Shows the metrics of every visible layer for the hovered cell. */
 export function CellTooltip({ ref }: { ref: Ref<HTMLDivElement> }) {
   const layers = useMapStore((state) => state.layers);
-  const cell = useMapStore((state) => (state.hoveredId ? state.cityData?.cells.get(state.hoveredId) : undefined));
+  // A cell hovered on a chart has the chart's own tooltip.
+  const cell = useMapStore(({ hoveredId, hoverSource, cityData }) =>
+    hoveredId && hoverSource === "map" ? cityData?.cells.get(hoveredId) : undefined,
+  );
   const metadata = useMapStore((state) => state.cityData?.metrics);
   const metrics = new Set<MetricKey>(HEX_LAYERS.filter(({ id }) => layers[id].visible).flatMap((layer) => layer.metrics));
   const isSample = [...metrics].some((metric) => metadata?.provenance[metric]?.is_fixture);

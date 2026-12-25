@@ -4,6 +4,7 @@
   <city>/<city>_h3.pmtiles          H3 cell geometry; layers h3_r8 and h3_r9, property h3_index
   <city>/<city>_basemap.pmtiles     self-hosted basemap: water, parks, roads, boundary, places
   <city>/<city>_trees.pmtiles       individual OpenStreetMap trees; layer trees
+  <city>/<city>_climate_series.json monthly climate history and averages
   <city>/<city>_metrics.json        columnar H3CellMetrics plus provenance
 
 Usage: python etl/scripts/03_export_tiles.py [--city ID]
@@ -187,6 +188,15 @@ def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any],
     }
 
 
+def export_climate(city: City, provenance: dict[str, Any]) -> None:
+    source, output = city.raw_dir / "climate.json", city.web_dir / f"{city.id}_climate_series.json"
+    output.unlink(missing_ok=True)
+    if source.exists():
+        header = {"schema_version": SCHEMA_VERSION, "city_id": city.id, "provenance": provenance["climate"]}
+        write_json(output, header | read_json(source), compact=True)
+        log.info("%s: %.0f KB", output.name, output.stat().st_size / 1e3)
+
+
 def export_city(city: City, config: dict[str, Any]) -> None:
     cells = gpd.read_parquet(city.grid_dir / "cells.parquet")
     provenance = read_json(city.raw_dir / "provenance.json")
@@ -199,6 +209,7 @@ def export_city(city: City, config: dict[str, Any]) -> None:
         raise SystemExit(f"{metrics.name} is {gzipped} bytes gzipped, over the {METRICS_BUDGET_BYTES} byte budget")
     log.info("%s: %.0f KB, %.0f KB gzipped", metrics.name, metrics.stat().st_size / 1e3, gzipped / 1e3)
 
+    export_climate(city, provenance)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         for path in filter(None, (export_h3(city, cells, config["grid"], work), export_basemap(city, work), export_trees(city, work))):

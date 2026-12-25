@@ -5,6 +5,7 @@
                     and population         IBGE Censo 2022
   trees.parquet     mapped single trees    OpenStreetMap by Overpass -> by Overture
   places / roads / water / parks.parquet   Overture Maps (OpenStreetMap)
+  climate.json      monthly climate         Open-Meteo archive (climate.py)
   ndvi / lst / landcover.tif               Sentinel-2, Landsat 8/9, ESA WorldCover (imagery.py)
   provenance.json   where each came from, and whether it is sample data
 
@@ -39,6 +40,7 @@ import shapely
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+import climate
 import imagery
 from common import WGS84, City, SourceUnavailable, fold, load_config, log, parse_args, read_json, select_cities, write_json
 
@@ -318,7 +320,10 @@ def lost_metrics(city: City, provenance: dict[str, dict[str, Any]]) -> list[str]
     path = city.web_dir / f"{city.id}_metrics.json"
     if not path.exists():
         return []
-    published = read_json(path)["provenance"]
+    exported = read_json(path)
+    published = dict(exported["provenance"])
+    if climate_source := exported["context_provenance"].get("climate"):
+        published["climate"] = climate_source
     return [
         metric
         for metric, source in published.items()
@@ -438,6 +443,18 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
             if lst:
                 record(["lst_celsius", "uhi_anomaly_delta_t"], lst)
 
+    years = config["climate"]
+    hourly = attempt("Open-Meteo", lambda: climate.fetch_hourly(session, city, sources["climate_archive"], years))
+    if hourly is not None:
+        record(
+            ["climate"],
+            {"source": "Open-Meteo archive, ECMWF reanalysis", "url": "https://open-meteo.com/en/docs/historical-weather-api"},
+            license="CC BY 4.0",
+            capture_date=f"{years['first_year']} to {years['last_year']}",
+            spatial_resolution="One point, model grid of about 9 km",
+            note="Averages of a weather model corrected with observations, not a street thermometer.",
+        )
+
     inputs = ["uhi_anomaly_delta_t", "population_density", "canopy_cover_pct"]
     if all(name in provenance for name in inputs):
         record(
@@ -459,6 +476,9 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
             (city.raw_dir / name).unlink(missing_ok=True)
     for stale in city.raw_dir.glob("*.parquet"):
         stale.unlink()
+    (city.raw_dir / "climate.json").unlink(missing_ok=True)
+    if hourly is not None:
+        write_json(city.raw_dir / "climate.json", climate.summarize(hourly))
     for name, layer in layers.items():
         layer.to_parquet(city.raw_dir / f"{name}.parquet")
         log.info("%s: %d features", name, len(layer))

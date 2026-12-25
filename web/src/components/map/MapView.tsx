@@ -1,11 +1,11 @@
 "use client";
 
 import { H3HexagonLayer, TileLayer } from "@deck.gl/geo-layers";
-import { ScatterplotLayer } from "@deck.gl/layers";
+import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { MapLibreOverlay } from "@deck.gl/maplibre";
-import { addProtocol, type MapMouseEvent, Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { addProtocol, LngLatBounds, type MapMouseEvent, Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { latLngToCell } from "h3-js";
+import { cellsToMultiPolygon, cellToLatLng, latLngToCell } from "h3-js";
 import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CellTooltip, moveTooltip } from "@/components/map/CellTooltip";
@@ -25,6 +25,8 @@ const belowLabels: object = { beforeId: LABEL_LAYER };
 /** Deck.gl raises opacity to the power 1/2.2. Undo that, so 50% on the slider covers 50%. */
 const shaderOpacity = (opacity: number) => opacity ** 2.2;
 
+const NEIGHBORHOOD_MAX_ZOOM = 14;
+
 let mapLibreConfigured = false;
 function configureMapLibre() {
   if (mapLibreConfigured) return;
@@ -38,6 +40,7 @@ function configureMapLibre() {
 export default function MapView({ city, grid }: { city: CityConfig; grid: GridLevel[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapLibreOverlay | null>(null);
   const [level, setLevel] = useState(() => gridLevelAt(grid, city.zoom));
   const [tileCells, setTileCells] = useState<ReadonlySet<string>>(() => new Set());
@@ -47,11 +50,12 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
   const treesInRange = useMapStore((state) => state.treesInRange);
   const selectedIds = useMapStore((state) => state.selectedIds);
   const hoveredId = useMapStore((state) => state.hoveredId);
+  const neighborhoodId = useMapStore((state) => state.neighborhoodId);
 
   useEffect(() => {
     if (!containerRef.current) return;
     configureMapLibre();
-    const { setHovered, setError, setTreesInRange, toggleSelected } = useMapStore.getState();
+    const { setHovered, setError, setTreesInRange, setViewport, toggleSelected } = useMapStore.getState();
     const [west, south, east, north] = city.bbox;
     const map = new MapLibreMap({
       container: containerRef.current,
@@ -66,6 +70,7 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
       dragRotate: false,
       pitchWithRotate: false,
     });
+    mapRef.current = map;
     map.touchZoomRotate.disableRotation();
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
 
@@ -93,7 +98,20 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
     };
     onZoom();
     map.on("zoom", onZoom);
-    map.on("movestart", () => setHovered(null));
+    // Also fires on every zoom and resize.
+    const onMove = () => {
+      const current = gridLevelAt(grid, map.getZoom());
+      const area = map.getBounds();
+      if (current) {
+        setViewport({
+          bounds: [area.getWest(), area.getSouth(), area.getEast(), area.getNorth()],
+          resolution: current.resolution,
+        });
+      }
+    };
+    onMove();
+    map.on("move", onMove);
+    map.on("movestart", () => setHovered(null, "map"));
 
     // The cell under the pointer is a calculation on its coordinates. Deck.gl's picking would
     // instead draw the layer again and read the pixels back from the GPU on every move.
@@ -105,12 +123,12 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
       return id;
     };
     map.on("mousemove", (event) => {
-      if (!map.isMoving()) setHovered(cellAt(event));
+      if (!map.isMoving()) setHovered(cellAt(event), "map");
     });
-    map.on("mouseout", () => setHovered(null));
+    map.on("mouseout", () => setHovered(null, "map"));
     map.on("click", (event) => {
       const id = cellAt(event);
-      setHovered(id); // touch screens have no hover
+      setHovered(id, "map"); // touch screens have no hover
       if (id) toggleSelected(id);
     });
     map.on("moveend", collectCells);
@@ -120,6 +138,7 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
     });
 
     return () => {
+      mapRef.current = null;
       overlayRef.current = null;
       map.remove();
     };
@@ -133,6 +152,26 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
     }
     return rows;
   }, [cityData, tileCells, level]);
+
+  /** Rings around the chosen neighborhood, which can be in several parts. */
+  const outline = useMemo(() => {
+    if (!cityData || !level || neighborhoodId === null) return [];
+    const members = [...cityData.cells.values()].filter(
+      (cell) => cell.neighborhood_id === neighborhoodId && cell.resolution === level.resolution,
+    );
+    return cellsToMultiPolygon(members.map((cell) => cell.h3_index), true).flat() as LngLat[][];
+  }, [cityData, level, neighborhoodId]);
+
+  useEffect(() => {
+    if (!cityData || neighborhoodId === null) return;
+    const bounds = new LngLatBounds();
+    for (const cell of cityData.cells.values()) {
+      if (cell.neighborhood_id !== neighborhoodId) continue;
+      const [lat, lng] = cellToLatLng(cell.h3_index);
+      bounds.extend([lng, lat]);
+    }
+    if (!bounds.isEmpty()) mapRef.current?.fitBounds(bounds, { padding: 72, maxZoom: NEIGHBORHOOD_MAX_ZOOM });
+  }, [cityData, neighborhoodId]);
 
   const loadTrees = useMemo(() => treeTileLoader(cityFileUrl(city.id, "trees.pmtiles")), [city.id]);
 
@@ -163,7 +202,8 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
 
     const selected = new H3HexagonLayer<string>({
       id: "h3-selected",
-      data: [...selectedIds].filter((id) => cityData.cells.get(id)?.resolution === level?.resolution),
+      // Drawn at every zoom, whichever hexagon size they were picked at.
+      data: [...selectedIds],
       ...belowRoads,
       getHexagon: (id) => id,
       extruded: false,
@@ -171,7 +211,18 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
       stroked: true,
       lineWidthUnits: "pixels",
       getLineColor: [255, 255, 255],
-      getLineWidth: 2.5,
+      getLineWidth: selectedIds.size > 60 ? 1.25 : 2.5,
+      updateTriggers: { getLineWidth: selectedIds.size > 60 },
+    });
+    const neighborhood = new PathLayer<LngLat[]>({
+      id: "neighborhood",
+      data: outline,
+      ...belowLabels,
+      getPath: (ring) => ring,
+      getColor: [221, 122, 44],
+      getWidth: 3,
+      widthUnits: "pixels",
+      jointRounded: true,
     });
     const hovered = new H3HexagonLayer<string>({
       id: "h3-hovered",
@@ -213,8 +264,8 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
           }),
       });
 
-    overlayRef.current?.setProps({ layers: [...hexagons, hovered, selected, trees] });
-  }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, level, loadTrees]);
+    overlayRef.current?.setProps({ layers: [...hexagons, hovered, selected, neighborhood, trees] });
+  }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, outline, loadTrees]);
 
   return (
     <div className="absolute inset-0">

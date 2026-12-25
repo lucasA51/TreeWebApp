@@ -3,13 +3,15 @@
  * etl/tests/test_pipeline.py fails if H3CellMetrics and the ETL's field list drift apart.
  */
 
+export type Bounds = [number, number, number, number]; // [minLng, minLat, maxLng, maxLat]
+
 export interface CityConfig {
   id: string;
   name: string;
   ibge_code: string;
   center: [number, number]; // [lng, lat]
   zoom: number;
-  bbox: [number, number, number, number]; // [minLng, minLat, maxLng, maxLat]
+  bbox: Bounds;
 }
 
 export interface H3CellMetrics {
@@ -65,6 +67,26 @@ export interface MetricsFile {
   columns: { [K in CellIdentityKey]: H3CellMetrics[K][] } & {
     [K in MetricKey]?: (H3CellMetrics[K] | null)[];
   };
+}
+
+/** Each value describes one month. "max" is the mean of that month's daily maxima. */
+export interface ClimateValues {
+  temperature_c: number;
+  temperature_max_c: number;
+  heat_index_max_c: number; // US National Weather Service heat index, from air temperature and humidity
+  humidity_pct: number;
+  wind_speed_ms: number;
+  rainfall_mm: number; // monthly total
+}
+
+/** <city>_climate_series.json. */
+export interface ClimateSeries {
+  schema_version: 2;
+  city_id: string;
+  provenance: Provenance;
+  monthly: (ClimateValues & { month: string })[]; // "2016-01" onward
+  /** January to December, averaged across the years of `monthly`. */
+  climatology: (ClimateValues & { month: number; is_rainy: boolean })[];
 }
 
 /** Which H3 resolution the tiles hold at which zooms. */

@@ -11,6 +11,7 @@ sources:
   overture_release: "latest"      # Overture deletes old releases, so "latest" is resolved at run time
   overpass: "https://overpass-api.de/api/interpreter"
   stac_search: "https://planetarycomputer.microsoft.com/api/stac/v1/search"
+  climate_archive: "https://archive-api.open-meteo.com/v1/archive"
   sas_token: "https://planetarycomputer.microsoft.com/api/sas/v1/token/{collection}"
   worldcover: "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{tile}_Map.tif"
 
@@ -26,6 +27,9 @@ grid:
   # H3 resolution -> map zooms at which the web app shows it
   - { resolution: 8, min_zoom: 6, max_zoom: 11 }
   - { resolution: 9, min_zoom: 12, max_zoom: 12 }   # overzoomed by the client beyond 12
+
+# Complete calendar years in the monthly climate series and its averages.
+climate: { first_year: 2016, last_year: 2025 }
 
 # A cell with fewer block faces than this gets null, not an unstable percentage.
 min_block_faces: 3
@@ -45,6 +49,7 @@ cities:
     municipality: "São Luís"      # name used to match the Overture boundary
     uf: MA
     ibge_code: "2111300"
+    timezone: America/Fortaleza   # of the climate series' days
     epsg: 31983                   # SIRGAS 2000 / UTM 23S, for areas and distances
     center: [-44.2825, -2.5307]
     zoom: 11

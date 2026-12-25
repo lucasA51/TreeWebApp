@@ -1,4 +1,4 @@
-import type { CityIndex, GridLevel, H3CellRecord, MetricKey, MetricsFile } from "@/types/spatial";
+import type { CityIndex, ClimateSeries, GridLevel, H3CellRecord, MetricKey, MetricsFile } from "@/types/spatial";
 
 /** Set NEXT_PUBLIC_DATA_BASE_URL to serve the data from another origin, such as an R2 bucket. */
 const DATA_BASE_URL = (process.env.NEXT_PUBLIC_DATA_BASE_URL ?? "/data").replace(/\/$/, "");
@@ -18,8 +18,14 @@ export const METRIC_KEYS: readonly MetricKey[] = [
   "priority_planting_score",
 ];
 
+export interface Neighborhood {
+  id: string;
+  name: string;
+}
+
 export interface CityData {
   cells: Map<string, H3CellRecord>;
+  neighborhoods: Neighborhood[]; // by name
   metrics: Omit<MetricsFile, "columns">;
 }
 
@@ -42,6 +48,10 @@ export async function loadCityData(cityId: string, signal: AbortSignal): Promise
   return decodeMetrics(await fetchJson<MetricsFile>(cityFileUrl(cityId, "metrics.json"), signal));
 }
 
+export function loadClimate(cityId: string, signal: AbortSignal): Promise<ClimateSeries> {
+  return fetchJson<ClimateSeries>(cityFileUrl(cityId, "climate_series.json"), signal);
+}
+
 /** Turn the columnar file into records keyed by H3 index. An absent column reads as null. */
 export function decodeMetrics({ columns, ...metrics }: MetricsFile): CityData {
   if (metrics.schema_version !== 2) {
@@ -58,7 +68,9 @@ export function decodeMetrics({ columns, ...metrics }: MetricsFile): CityData {
       ...values,
     } as H3CellRecord);
   });
-  return { cells, metrics };
+  const names = new Map([...cells.values()].map((cell) => [cell.neighborhood_id, cell.neighborhood_name]));
+  const neighborhoods = [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  return { cells, neighborhoods, metrics };
 }
 
 /** The grid level to show at a zoom: the finest one that has started. */
