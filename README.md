@@ -2,8 +2,6 @@
 
 An interactive map of urban tree coverage and heat, for São Luís, Maranhão, and Teresina, Piauí. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
 
-**Status: all 5 phases are built.** The map has layers for street arborization, canopy cover, heat, canopy and heat together, planting priority, and individual mapped trees. Beside it, a scatter plot relates canopy to ground temperature for whatever the map shows or for one neighborhood, and hexagons picked on either one are highlighted on both. Other panels rank the 15 neighborhoods and hexagons where planting matters most, compare two neighborhoods, and show the climate through the year. The hexagons in view, or the selected ones, download as CSV or GeoJSON. On a phone the panels sit in a sheet that drags between three heights. The city menu flies to another city and swaps all of its data, and a drawer explains the methods and lists the sources of the city on screen.
-
 ## Run the web app
 
 Needs Node 20.9 or later. The exported data is committed, so the pipeline is not required.
