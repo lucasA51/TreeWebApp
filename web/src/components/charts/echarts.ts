@@ -1,0 +1,91 @@
+import { BarChart, type BarSeriesOption, LineChart, type LineSeriesOption, ScatterChart, type ScatterSeriesOption } from "echarts/charts";
+import {
+  BrushComponent,
+  type BrushComponentOption,
+  GridComponent,
+  type GridComponentOption,
+  TooltipComponent,
+  type TooltipComponentOption,
+} from "echarts/components";
+import { type ComposeOption, type ECharts, init, use as register } from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
+import { type RefObject, useEffect, useState } from "react";
+
+register([BarChart, LineChart, ScatterChart, BrushComponent, GridComponent, TooltipComponent, CanvasRenderer]);
+
+export type ChartOption = ComposeOption<
+  BarSeriesOption | LineSeriesOption | ScatterSeriesOption | BrushComponentOption | GridComponentOption | TooltipComponentOption
+>;
+
+const MAX_PIXEL_RATIO = 2;
+
+/** The values of the theme in globals.css, which a canvas cannot read. */
+export const COLORS = {
+  panel: "#151a1f",
+  line: "#2c353d",
+  ink: "#f2f5f7",
+  muted: "#a3b0ba",
+  // Marks. Violet and orange stay apart under simulated color blindness (OKLab ΔE above 8).
+  points: "#9085e9",
+  warm: "#dd7a2c",
+  rain: "#3f8fd0",
+} as const;
+
+export const CHART_TEXT = { fontFamily: 'system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif' } as const;
+
+export const TOOLTIP_STYLE = {
+  backgroundColor: COLORS.panel,
+  borderColor: COLORS.line,
+  padding: [8, 12],
+  textStyle: { color: COLORS.ink, fontSize: 12 },
+  confine: true,
+  transitionDuration: 0,
+} satisfies TooltipComponentOption;
+
+export const AXIS_STYLE = {
+  axisLabel: { color: COLORS.muted, fontSize: 11 },
+  axisLine: { show: false, lineStyle: { color: COLORS.line } },
+  axisTick: { show: false },
+  splitLine: { lineStyle: { color: COLORS.line, width: 1 } },
+  nameTextStyle: { color: COLORS.muted, fontSize: 11 },
+} as const;
+
+/** A chart that lives as long as its element and follows its size. Null until mounted. */
+export function useChart(ref: RefObject<HTMLDivElement | null>): ECharts | null {
+  const [chart, setChart] = useState<ECharts | null>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const instance = init(element, null, {
+      renderer: "canvas",
+      devicePixelRatio: Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO),
+    });
+    setChart(instance);
+    const observer = new ResizeObserver(() => instance.resize());
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      instance.dispose();
+      setChart(null);
+    };
+  }, [ref]);
+  return chart;
+}
+
+/** Rows of a tooltip. Built from DOM nodes, so names from the data are never read as HTML. */
+export function tooltipContent(title: string, rows: readonly (readonly [label: string, value: string])[]): HTMLElement {
+  const root = document.createElement("div");
+  const heading = root.appendChild(document.createElement("p"));
+  heading.className = "font-medium text-ink";
+  heading.textContent = title;
+  for (const [label, value] of rows) {
+    const row = root.appendChild(document.createElement("p"));
+    row.className = "flex justify-between gap-4";
+    const [name, number] = [row.appendChild(document.createElement("span")), row.appendChild(document.createElement("span"))];
+    name.className = "text-muted";
+    name.textContent = label;
+    number.className = "font-semibold tabular-nums text-ink";
+    number.textContent = value;
+  }
+  return root;
+}

@@ -21,6 +21,8 @@
     "@deck.gl/maplibre": "^9.4.3",
     "@deck.gl/mesh-layers": "^9.4.3",
     "@mapbox/vector-tile": "^3.0.0",
+    "comlink": "^4.4.2",
+    "echarts": "^6.1.0",
     "h3-js": "^4.5.0",
     "lucide-react": "^1.96.0",
     "maplibre-gl": "^6.23.1",
