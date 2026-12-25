@@ -4,6 +4,8 @@ import {
   type BrushComponentOption,
   GridComponent,
   type GridComponentOption,
+  ToolboxComponent,
+  type ToolboxComponentOption,
   TooltipComponent,
   type TooltipComponentOption,
 } from "echarts/components";
@@ -11,10 +13,16 @@ import { type ComposeOption, type ECharts, init, use as register } from "echarts
 import { CanvasRenderer } from "echarts/renderers";
 import { type RefObject, useEffect, useState } from "react";
 
-register([BarChart, LineChart, ScatterChart, BrushComponent, GridComponent, TooltipComponent, CanvasRenderer]);
+register([BarChart, LineChart, ScatterChart, BrushComponent, GridComponent, ToolboxComponent, TooltipComponent, CanvasRenderer]);
 
 export type ChartOption = ComposeOption<
-  BarSeriesOption | LineSeriesOption | ScatterSeriesOption | BrushComponentOption | GridComponentOption | TooltipComponentOption
+  | BarSeriesOption
+  | LineSeriesOption
+  | ScatterSeriesOption
+  | BrushComponentOption
+  | GridComponentOption
+  | ToolboxComponentOption
+  | TooltipComponentOption
 >;
 
 const MAX_PIXEL_RATIO = 2;
