@@ -3,14 +3,14 @@
 import { H3HexagonLayer, TileLayer } from "@deck.gl/geo-layers";
 import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { MapLibreOverlay } from "@deck.gl/maplibre";
-import { addProtocol, type MapMouseEvent, Map as MapLibreMap, NavigationControl, type PaddingOptions, setWorkerUrl } from "maplibre-gl";
+import { addProtocol, type MapMouseEvent, Map as MapLibreMap, NavigationControl, type PaddingOptions, setWorkerUrl, type VectorTileSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { cellsToMultiPolygon, latLngToCell } from "h3-js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CellTooltip, moveTooltip } from "@/components/map/CellTooltip";
 import type { Rgb } from "@/components/map/colorScale";
 import { HEX_LAYERS, isAvailable, TREES_LAYER, TREES_MIN_ZOOM } from "@/components/map/layers";
-import { buildMapStyle, CELLS_SOURCE, cellSourceLayer, FIRST_OVERLAY_LAYER, LABEL_LAYER } from "@/components/map/mapStyle";
+import { buildMapStyle, CELLS_SOURCE, cellSourceLayer, FIRST_OVERLAY_LAYER, LABEL_LAYER, sourceUrls } from "@/components/map/mapStyle";
 import { pmtilesProtocol } from "@/lib/archives";
 import { cityFileUrl, gridLevelAt } from "@/lib/data";
 import { type LngLat, treeTileLoader } from "@/lib/treeTiles";
@@ -27,6 +27,8 @@ const belowLabels: object = { beforeId: LABEL_LAYER };
 const shaderOpacity = (opacity: number) => opacity ** 2.2;
 
 const FOCUS_MAX_ZOOM = 14;
+const MIN_ZOOM = 8;
+const MARGIN_DEG = 0.6; // how far the map can be dragged beyond a city's bbox
 
 /** Outline colors: the filtered neighborhood, then the two being compared, as in ComparePanel. */
 const OUTLINE_COLORS = [[127, 224, 210], [221, 122, 44], [144, 133, 233]] as const satisfies Rgb[];
@@ -47,12 +49,32 @@ interface MapViewProps {
   clearance: PaddingOptions;
 }
 
-/** Mount with key={city.id}: changing city replaces the map and its sources. */
+/** Keep the camera around one city: the tiles hold nothing else. */
+function stayAround(map: MapLibreMap, { bbox: [west, south, east, north] }: CityConfig) {
+  map.setMinZoom(MIN_ZOOM);
+  map.setMaxBounds([west - MARGIN_DEG, south - MARGIN_DEG, east + MARGIN_DEG, north + MARGIN_DEG]);
+}
+
+/** Tell the statistics what the map shows. */
+function measureView(map: MapLibreMap, grid: GridLevel[]) {
+  const level = gridLevelAt(grid, map.getZoom());
+  const area = map.getBounds();
+  if (!level) return;
+  useMapStore.getState().setViewport({
+    bounds: [area.getWest(), area.getSouth(), area.getEast(), area.getNorth()],
+    resolution: level.resolution,
+  });
+}
+
 export default function MapView({ city, grid, clearance }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapLibreOverlay | null>(null);
+  /** The city whose tiles the map holds. It lags behind `city` until the effect below has run. */
+  const shownCityRef = useRef<string | null>(null);
+  const travelingRef = useRef(false);
+  const [firstCity] = useState(city);
   const [level, setLevel] = useState(() => gridLevelAt(grid, city.zoom));
   const [tileCells, setTileCells] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -68,22 +90,21 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   useEffect(() => {
     if (!containerRef.current) return;
     configureMapLibre();
-    const { setHovered, setError, setTreesInRange, setViewport, toggleSelected } = useMapStore.getState();
-    const [west, south, east, north] = city.bbox;
+    const { setHovered, setError, setTreesInRange, toggleSelected } = useMapStore.getState();
     const map = new MapLibreMap({
       container: containerRef.current,
-      style: buildMapStyle(city.id, grid),
-      center: city.center,
-      zoom: city.zoom,
-      minZoom: 8,
+      style: buildMapStyle(firstCity.id, grid),
+      center: firstCity.center,
+      zoom: firstCity.zoom,
       maxZoom: 18,
-      maxBounds: [west - 0.6, south - 0.6, east + 0.6, north + 0.6],
       pixelRatio: Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO),
       attributionControl: { compact: true },
       dragRotate: false,
       pitchWithRotate: false,
     });
     mapRef.current = map;
+    shownCityRef.current = firstCity.id;
+    stayAround(map, firstCity);
     map.touchZoomRotate.disableRotation();
     map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
 
@@ -111,16 +132,9 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     };
     onZoom();
     map.on("zoom", onZoom);
-    // Also fires on every zoom and resize.
+    // Also fires on every zoom and resize. On the way to another city there is nothing to measure.
     const onMove = () => {
-      const current = gridLevelAt(grid, map.getZoom());
-      const area = map.getBounds();
-      if (current) {
-        setViewport({
-          bounds: [area.getWest(), area.getSouth(), area.getEast(), area.getNorth()],
-          resolution: current.resolution,
-        });
-      }
+      if (!travelingRef.current) measureView(map, grid);
     };
     onMove();
     map.on("move", onMove);
@@ -155,6 +169,36 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
       overlayRef.current = null;
       map.remove();
     };
+  }, [firstCity, grid]);
+
+  // Swap the tiles and fly to the new city.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || shownCityRef.current === city.id) return;
+    shownCityRef.current = city.id;
+
+    const swapTiles = () => {
+      for (const [id, url] of Object.entries(sourceUrls(city.id))) map.getSource<VectorTileSource>(id)?.setUrl(url);
+    };
+    if (map.isStyleLoaded()) swapTiles();
+    else map.once("load", swapTiles);
+
+    travelingRef.current = true;
+    map.setMaxBounds(null);
+    map.setMinZoom(null);
+    map.flyTo({ center: city.center, zoom: city.zoom });
+    const arrive = () => {
+      travelingRef.current = false;
+      stayAround(map, city);
+      measureView(map, grid);
+    };
+    // With reduced motion the camera has already jumped there.
+    if (map.isMoving()) map.once("moveend", arrive);
+    else arrive();
+    return () => {
+      map.off("moveend", arrive);
+      map.off("load", swapTiles);
+    };
   }, [city, grid]);
 
   const data = useMemo(() => {
@@ -169,15 +213,14 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   /** Rings around the filtered and the compared neighborhoods. Each can be in several parts. */
   const outlines = useMemo(() => {
     if (!cityData) return [];
-    const finest = Math.max(...grid.map(({ resolution }) => resolution));
     return [neighborhoodId, ...pins].flatMap((id, index) => {
       // A neighborhood that is both filtered and compared is drawn once, in its comparison color.
       if (id === null || (index === 0 && pins.includes(id))) return [];
-      const members = [...cityData.cells.values()].filter((cell) => cell.neighborhood_id === id && cell.resolution === finest);
+      const members = [...cityData.cells.values()].filter((cell) => cell.neighborhood_id === id && cell.resolution === cityData.finestResolution);
       const rings = cellsToMultiPolygon(members.map((cell) => cell.h3_index), true).flat() as LngLat[][];
       return rings.map((ring) => ({ ring, color: OUTLINE_COLORS[index]! }));
     });
-  }, [cityData, grid, neighborhoodId, pins]);
+  }, [cityData, neighborhoodId, pins]);
 
   useEffect(() => {
     if (!focus) return;
@@ -256,7 +299,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     const trees =
       isAvailable(TREES_LAYER, metrics) &&
       new TileLayer<LngLat[]>({
-        id: "trees",
+        id: `trees-${city.id}`, // it keeps the tiles it has loaded, so each city needs its own
         ...belowLabels,
         // Tiles are requested only while the layer is visible.
         visible: layers.trees.visible && treesInRange,
@@ -285,7 +328,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
       });
 
     overlayRef.current?.setProps({ layers: [...hexagons, hovered, selected, ...outlineLayers, trees] });
-  }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, outlines, loadTrees]);
+  }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, outlines, loadTrees, city.id]);
 
   return (
     <div className="absolute inset-0">

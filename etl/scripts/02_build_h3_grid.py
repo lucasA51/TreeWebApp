@@ -169,7 +169,11 @@ def priority_score(cells: pd.DataFrame) -> pd.Series:
 def name_neighborhoods(
     grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, places: gpd.GeoDataFrame | None, boundary: gpd.GeoDataFrame, epsg: int
 ) -> pd.Series:
-    """Name cells from IBGE's neighborhood where it has one, else from the nearest mapped place."""
+    """Name cells from IBGE's neighborhood where it has one, else from the nearest mapped place.
+
+    A place inside an IBGE neighborhood, or with the name of one, is not used for cells outside
+    it. Otherwise farmland would join a neighborhood of the city and distort its averages.
+    """
     centroids = gpd.GeoDataFrame(geometry=grid.to_crs(epsg).centroid, crs=epsg)
     names = pd.Series(np.nan, index=grid.index, dtype=object)
 
@@ -179,9 +183,11 @@ def name_neighborhoods(
         names.update(hits.groupby(level=0)["neighborhood_name"].first())
 
     if places is not None:
-        inside = places[places["name"].notna() & places.within(boundary.union_all())].to_crs(epsg)
-        if not inside.empty:
-            nearest = gpd.sjoin_nearest(centroids, inside[["name", "geometry"]])
+        candidates = places[places["name"].notna() & places.within(boundary.union_all())].to_crs(epsg)
+        taken = set(official["neighborhood_name"].map(slugify))
+        candidates = candidates[~candidates.within(official.union_all()) & ~candidates["name"].map(slugify).isin(taken)]
+        if not candidates.empty:
+            nearest = gpd.sjoin_nearest(centroids, candidates[["name", "geometry"]])
             names = names.fillna(nearest.groupby(level=0)["name"].first())
     return names.fillna("Unnamed area")
 

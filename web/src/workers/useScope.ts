@@ -42,7 +42,10 @@ export function useScope(): Scope {
       while (outdated && !stopped) {
         outdated = false;
         const { cityData } = useMapStore.getState();
-        if (!cityData) break;
+        if (!cityData) {
+          setView(null); // changing city
+          break;
+        }
         if (cityData !== loaded) {
           await stats.load([...cityData.cells.values()]);
           loaded = cityData;

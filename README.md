@@ -1,8 +1,8 @@
 # Arbor Dashboard
 
-An interactive map of urban tree coverage and heat, starting with São Luís, Maranhão. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
+An interactive map of urban tree coverage and heat, for São Luís, Maranhão, and Teresina, Piauí. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
 
-**Status: Phase 4 of 5.** The map has layers for street arborization, canopy cover, heat, canopy and heat together, planting priority, and individual mapped trees. Beside it, a scatter plot relates canopy to ground temperature for whatever the map shows or for one neighborhood, and hexagons picked on either one are highlighted on both. Other panels rank the 15 neighborhoods and hexagons where planting matters most, compare two neighborhoods, and show the climate through the year. The hexagons in view, or the selected ones, download as CSV or GeoJSON. On a phone the panels sit in a sheet that drags between three heights. A second city and a methodology page come in Phase 5.
+**Status: all 5 phases are built.** The map has layers for street arborization, canopy cover, heat, canopy and heat together, planting priority, and individual mapped trees. Beside it, a scatter plot relates canopy to ground temperature for whatever the map shows or for one neighborhood, and hexagons picked on either one are highlighted on both. Other panels rank the 15 neighborhoods and hexagons where planting matters most, compare two neighborhoods, and show the climate through the year. The hexagons in view, or the selected ones, download as CSV or GeoJSON. On a phone the panels sit in a sheet that drags between three heights. The city menu flies to another city and swaps all of its data, and a drawer explains the methods and lists the sources of the city on screen.
 
 ## Run the web app
 
@@ -62,7 +62,9 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 - **Mapped trees** are only those volunteers have added to OpenStreetMap. The count says more about mapping than about trees.
 - **Climate** values describe one point in the city, averaged over the years set under `climate` in `cities.yaml`. "Feels like" is the US National Weather Service heat index from hourly air temperature and humidity in the shade. Rainy months are those with more than a twelfth of the year's rain.
 
-- **Neighborhood figures** are averages over a neighborhood's small hexagons, except street arborization, which counts its block faces. The arborization gap is the distance to `arborization_target_pct` in `cities.yaml`. Where the census names no neighborhoods, each hexagon belongs to the nearest named place, so the limits are approximate.
+- **Neighborhood figures** are averages over a neighborhood's small hexagons, except street arborization, which counts its block faces. The arborization gap is the distance to `arborization_target_pct` in `cities.yaml`. Teresina's neighborhoods come from the census. São Luís has none there, so each hexagon belongs to the nearest named place and the limits are approximate. The same goes for rural hexagons in any city.
+
+- **Comparing cities:** heat is relative to each city's own mean and priority to its own highest hexagon, so neither can be compared between cities. Canopy cover can only be compared roughly, because the images are from different months.
 
 ### How the correlation is made
 
@@ -70,7 +72,11 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 
 ## Add a city
 
-Add a block to `etl/config/cities.yaml`, with the city's time zone and its dry season under `imagery`, and run the three scripts. Nothing else names a city.
+Add a block to `etl/config/cities.yaml` and run the three scripts. Nothing else names a city, and the city menu lists it by itself.
+
+Take care with the months under `imagery`. They should be dry, for cloud-free images, but trees should still have their leaves, or canopy cover comes out too low. In Teresina, land with dense green vegetation falls from 42% of the urban area in June to 17% in October, so only July and August are used. São Luís is wetter and loses less of its green, so it uses July to November.
+
+A city that lies across two Landsat scenes, as Teresina does, needs no extra setting: scenes of the same pass are joined first.
 
 ## Checks
 

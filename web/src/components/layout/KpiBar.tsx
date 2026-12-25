@@ -11,10 +11,11 @@ const LABELS: Record<(typeof SUMMARY_METRICS)[number], string> = {
 /** Headline figures for the current scope. */
 export function KpiBar({ view }: { view: ScopeView | null }) {
   const neighborhood = useMapStore(({ cityData, neighborhoodId }) => cityData?.neighborhoods.find(({ id }) => id === neighborhoodId));
+  const loaded = useMapStore((state) => state.cityData !== null);
   return (
     <div>
       <p className="truncate text-xs text-muted">
-        <span className="font-medium text-ink">{neighborhood?.name ?? "What the map shows"}</span>
+        <span className="font-medium text-ink">{neighborhood?.name ?? (loaded ? "What the map shows" : "Loading data…")}</span>
         {view && `, average of ${view.cellCount.toLocaleString("en")} ${view.cellCount === 1 ? "hexagon" : "hexagons"}`}
       </p>
       <dl className="mt-1 grid grid-cols-3 gap-3">
