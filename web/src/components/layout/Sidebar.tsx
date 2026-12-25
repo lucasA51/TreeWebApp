@@ -6,43 +6,46 @@ import { KpiBar } from "@/components/layout/KpiBar";
 import { DATA_PANELS, PanelContent, type PanelId } from "@/components/layout/panels";
 import { useScope } from "@/workers/useScope";
 
+const iconButton = "rounded-lg p-2 text-muted hover:bg-raised hover:text-ink";
+
 /** Desktop: the analytics beside the map, about 30% of the width. */
 export default function Sidebar() {
+  const scope = useScope(); // also while collapsed, for the counts in the legend
   const [open, setOpen] = useState(true);
-  if (open) return <OpenSidebar onCollapse={() => setOpen(false)} />;
-  return (
-    <aside aria-label="Analytics" className="shrink-0 border-l border-line bg-panel p-2">
-      <button type="button" onClick={() => setOpen(true)} aria-label="Show analytics" title="Show analytics" className="rounded-lg p-2 text-muted hover:bg-raised hover:text-ink">
-        <PanelRightOpen aria-hidden className="size-5" />
-      </button>
-    </aside>
-  );
-}
-
-function OpenSidebar({ onCollapse }: { onCollapse: () => void }) {
-  const scope = useScope();
   const [panel, setPanel] = useState<PanelId>("heat");
+
+  if (!open) {
+    return (
+      <aside aria-label="Analytics" className="shrink-0 border-l border-line bg-panel p-2">
+        <button type="button" onClick={() => setOpen(true)} aria-label="Show analytics" title="Show analytics" className={iconButton}>
+          <PanelRightOpen aria-hidden className="size-5" />
+        </button>
+      </aside>
+    );
+  }
   return (
-    <aside aria-label="Analytics" className="flex w-[30%] min-w-88 shrink-0 flex-col border-l border-line bg-panel">
-      <div className="relative px-4 pb-2 pt-3">
+    <aside aria-label="Analytics" className="flex w-[30%] min-w-88 max-w-130 shrink-0 flex-col border-l border-line bg-panel">
+      <div className="px-5 pb-3 pt-4">
         <KpiBar view={scope.view} />
-        <button type="button" onClick={onCollapse} aria-label="Hide analytics" title="Hide analytics" className="absolute right-2 top-1 rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink">
+      </div>
+      <div className="flex items-center justify-between border-b border-line pl-5 pr-2">
+        <nav aria-label="Analytics panels" className="flex gap-4 xl:gap-5">
+          {DATA_PANELS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={panel === id}
+              onClick={() => setPanel(id)}
+              className="-mb-px h-10 border-b-2 border-transparent text-ui text-muted hover:text-ink aria-[current=true]:border-ink aria-[current=true]:font-medium aria-[current=true]:text-ink"
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Hide analytics" title="Hide analytics" className={iconButton}>
           <PanelRightClose aria-hidden className="size-5" />
         </button>
       </div>
-      <nav aria-label="Analytics panels" className="grid grid-cols-4 border-b border-line px-2">
-        {DATA_PANELS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={panel === id}
-            onClick={() => setPanel(id)}
-            className="h-10 border-b-2 border-transparent text-sm text-muted hover:text-ink aria-[current=true]:border-ink aria-[current=true]:font-medium aria-[current=true]:text-ink"
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <PanelContent panel={panel} scope={scope} onShowMap={() => {}} />
       </div>

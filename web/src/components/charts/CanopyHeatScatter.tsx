@@ -215,7 +215,7 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
   }, [chart, view, hoveredId]);
 
   return (
-    <figure className="mt-3">
+    <figure>
       <figcaption className="flex items-center gap-2">
         <span className="min-w-0 flex-1 text-xs text-muted">Ground vs. city mean (°C)</span>
         <span role="group" aria-label="Select points" className="flex shrink-0 rounded-lg bg-surface p-0.5">

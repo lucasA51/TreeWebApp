@@ -2,7 +2,7 @@ import type { FeatureCollection, Polygon } from "geojson";
 import { latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 import { decodeMetrics, gridLevelAt } from "@/lib/data";
-import { BIVARIATE, bivariateClass, RAMPS, rampClass, rampColor } from "@/components/map/colorScale";
+import { BIVARIATE, bivariateClass, RAMPS, rampColor, rampStep } from "@/components/map/colorScale";
 import { HEX_LAYERS } from "@/components/map/layers";
 import { exportCells } from "@/lib/exportCells";
 import { pointsInArea } from "@/lib/geometry";
@@ -54,8 +54,8 @@ describe("colors", () => {
     expect(rampColor(RAMPS.heat, 0)).toEqual(RAMPS.heat.stops[3]);
   });
 
-  it("splits each ramp into nine classes, ends included", () => {
-    expect([0, 11, 12, 100].map((value) => rampClass(RAMPS.canopy, value))).toEqual([0, 0, 1, 8]);
+  it("splits a ramp into equal steps, ends included", () => {
+    expect([0, 11, 12, 100].map((value) => rampStep(RAMPS.canopy, value, 9))).toEqual([0, 0, 1, 8]);
   });
 
   it("gives hot and bare cells the magenta corner, and cool and leafy ones the green corner", () => {

@@ -3,6 +3,7 @@ import { type HexLayer, type HexLayerId, type LayerId, topLayer } from "@/compon
 import type { CityData } from "@/lib/data";
 import { boundsOf } from "@/lib/geometry";
 import type { Bounds, CityConfig, CityIndex, ClimateSeries, H3CellMetrics, H3CellRecord } from "@/types/spatial";
+import type { Histogram } from "@/workers/statsEngine";
 
 export interface LayerSettings {
   visible: boolean;
@@ -37,8 +38,8 @@ export interface MapState {
   hoveredId: string | null;
   hoverSource: HoverSource;
   selectedIds: ReadonlySet<string>;
-  /** How many cells in scope fall in each color class of a layer, for its legend. */
-  classCounts: { layerId: HexLayerId; counts: readonly number[] } | null;
+  /** How the cells in scope spread over a layer's legend. */
+  histogram: Histogram | null;
   error: string | null;
 
   setCityIndex: (index: CityIndex) => void;
@@ -59,7 +60,7 @@ export interface MapState {
   setHovered: (id: string | null, source: HoverSource) => void;
   setSelected: (ids: Iterable<string>) => void;
   toggleSelected: (id: string) => void;
-  setClassCounts: (classCounts: MapState["classCounts"]) => void;
+  setHistogram: (histogram: Histogram | null) => void;
   setError: (message: string) => void;
 }
 
@@ -75,7 +76,7 @@ const NO_CITY = {
   focus: null,
   hoveredId: null,
   selectedIds: new Set<string>(),
-  classCounts: null,
+  histogram: null,
   error: null,
 } satisfies Partial<MapState>;
 const hidden: LayerSettings = { visible: false, opacity: 0.9 };
@@ -137,7 +138,7 @@ export const useMapStore = create<MapState>()((set) => ({
       if (!selectedIds.delete(id)) selectedIds.add(id);
       return { selectedIds };
     }),
-  setClassCounts: (classCounts) => set({ classCounts }),
+  setHistogram: (histogram) => set({ histogram }),
   setError: (error) => set({ error }),
 }));
 
@@ -145,8 +146,10 @@ export const selectActiveCity = (state: MapState): CityConfig | undefined =>
   state.cityIndex?.cities.find((city) => city.id === state.activeCityId);
 
 /** The layer that the legend, the plot and the tooltip explain. */
-export const selectTopLayer = ({ cityData, layers }: MapState): HexLayer | undefined =>
-  cityData ? topLayer(layers, cityData.metrics) : undefined;
+export const selectTopLayer = ({ cityData, layers }: MapState): HexLayer | undefined => topLayer(layers, cityData?.metrics);
+
+export const selectIsLoading = ({ cityData, error }: MapState) => cityData === null && error === null;
+export const selectHasFailed = ({ cityData, error }: MapState) => cityData === null && error !== null;
 
 /** The cell under the pointer, on the map or on a chart, or the one last tapped. */
 export const selectHoveredCell = ({ cityData, hoveredId }: MapState): H3CellRecord | undefined =>

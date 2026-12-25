@@ -49,12 +49,11 @@ function colorAt(stops: readonly Rgb[], place: number): Rgb {
 
 export const rampColor = (ramp: Ramp, value: number): Rgb => colorAt(ramp.stops, rampPosition(ramp, value));
 
-/** Equal steps of a ramp, for the scatter plot, which cannot give every point its own color. */
-const RAMP_CLASSES = 9;
-export const rampClass = (ramp: Ramp, value: number) => Math.min(Math.floor(rampPosition(ramp, value) * RAMP_CLASSES), RAMP_CLASSES - 1);
+/** Which of `count` equal steps of the ramp a value falls in. */
+export const rampStep = (ramp: Ramp, value: number, count: number) => Math.min(Math.floor(rampPosition(ramp, value) * count), count - 1);
 /** The color in the middle of each step. */
-export const rampClassColors = ({ stops }: Ramp): Rgb[] =>
-  Array.from({ length: RAMP_CLASSES }, (_, step) => colorAt(stops, (step + 0.5) / RAMP_CLASSES));
+export const rampSteps = ({ stops }: Ramp, count: number): Rgb[] =>
+  Array.from({ length: count }, (_, step) => colorAt(stops, (step + 0.5) / count));
 
 /**
  * 3 x 3 bivariate scale, indexed by `bivariateClass`. Magenta is hot, green is leafy, and lightness
