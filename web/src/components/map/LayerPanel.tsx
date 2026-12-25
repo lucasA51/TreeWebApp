@@ -1,73 +1,56 @@
 "use client";
 
-import { Layers, X } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId } from "react";
 import { HEX_LAYERS, isAvailable, type LayerId, TREES_LAYER } from "@/components/map/layers";
 import { LayerLegend, ProvenanceBadges } from "@/components/map/MapLegend";
 import type { CityData } from "@/lib/data";
 import { useMapStore } from "@/store/useMapStore";
 
-/** Always open on desktop. On smaller screens it opens from a button and shows a short legend when closed. */
+/** Every layer with its switch, legend, opacity and sources. */
+export function LayerList() {
+  const metrics = useMapStore((state) => state.cityData?.metrics);
+  if (!metrics) return null;
+  return (
+    <ul className="divide-y divide-line">
+      {HEX_LAYERS.map((layer) => (
+        <LayerRow key={layer.id} layer={layer} metrics={metrics}>
+          <LayerLegend layer={layer} metrics={metrics} />
+        </LayerRow>
+      ))}
+      <LayerRow layer={TREES_LAYER} metrics={metrics}>
+        <TreesLegend />
+      </LayerRow>
+      <li className="flex items-center gap-1.5 px-3 py-2 text-xs text-muted">
+        <span aria-hidden className="inline-block size-2.5 rounded-sm border border-muted/60" />
+        Outline only: no data, or too little
+      </li>
+    </ul>
+  );
+}
+
+/** Desktop: the layer list over the map. */
 export function LayerPanel() {
-  const [open, setOpen] = useState(false);
+  return (
+    <section aria-label="Map layers" className="flex max-h-full min-h-0 w-80 flex-col rounded-xl border border-line bg-panel shadow-xl">
+      <h2 className="border-b border-line px-3 py-2 text-sm font-semibold text-ink">Layers</h2>
+      <div className="min-h-0 overflow-y-auto overscroll-contain">
+        <LayerList />
+      </div>
+    </section>
+  );
+}
+
+/** Phones: the legend of the layer on top. */
+export function TopLayerLegend() {
   const metrics = useMapStore((state) => state.cityData?.metrics);
   const layers = useMapStore((state) => state.layers);
-  if (!metrics) return null;
-  const topLayer = HEX_LAYERS.findLast((layer) => layers[layer.id].visible && isAvailable(layer, metrics));
-
+  const layer = metrics && HEX_LAYERS.findLast(({ id, ...info }) => layers[id].visible && isAvailable(info, metrics));
+  if (!layer) return null;
   return (
-    <>
-      <section
-        id="layer-panel"
-        aria-label="Map layers"
-        className={`${open ? "flex" : "hidden"} max-h-[62dvh] min-h-0 w-full flex-col rounded-xl border border-line bg-panel shadow-xl lg:flex lg:max-h-full lg:w-80`}
-      >
-        <div className="flex items-center justify-between border-b border-line px-3 py-2">
-          <h2 className="text-sm font-semibold text-ink">Layers</h2>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label="Close layers"
-            className="-m-2 p-3 text-muted hover:text-ink lg:hidden"
-          >
-            <X aria-hidden className="size-4" />
-          </button>
-        </div>
-        <ul className="min-h-0 divide-y divide-line overflow-y-auto overscroll-contain">
-          {HEX_LAYERS.map((layer) => (
-            <LayerRow key={layer.id} layer={layer} metrics={metrics}>
-              <LayerLegend layer={layer} metrics={metrics} />
-            </LayerRow>
-          ))}
-          <LayerRow layer={TREES_LAYER} metrics={metrics}>
-            <TreesLegend />
-          </LayerRow>
-          <li className="flex items-center gap-1.5 px-3 py-2 text-xs text-muted">
-            <span aria-hidden className="inline-block size-2.5 rounded-sm border border-muted/60" />
-            Outline only: no data, or too little
-          </li>
-        </ul>
-      </section>
-
-      <div className={`${open ? "hidden" : "flex"} w-full items-end gap-2 lg:hidden`}>
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-expanded={open}
-          aria-controls="layer-panel"
-          className="flex h-11 shrink-0 items-center gap-2 rounded-xl border border-line bg-panel px-3 text-sm font-medium text-ink shadow-xl"
-        >
-          <Layers aria-hidden className="size-4" />
-          Layers
-        </button>
-        {topLayer && (
-          <div className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-3 py-2 shadow-xl">
-            <p className="mb-1.5 truncate text-xs font-medium text-ink">{topLayer.label}</p>
-            <LayerLegend layer={topLayer} metrics={metrics} />
-          </div>
-        )}
-      </div>
-    </>
+    <div className="w-64 max-w-full rounded-xl border border-line bg-panel px-3 py-2 shadow-xl">
+      <p className="mb-1.5 truncate text-xs font-medium text-ink">{layer.label}</p>
+      <LayerLegend layer={layer} metrics={metrics} />
+    </div>
   );
 }
 

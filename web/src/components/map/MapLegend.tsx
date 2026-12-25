@@ -12,7 +12,7 @@ function RampLegend({ ramp }: { ramp: Ramp }) {
   return (
     <div>
       <div className="h-2.5 rounded-sm" style={{ background: cssGradient(ramp) }} />
-      <div className="mt-1 grid grid-cols-3 text-xs tabular-nums text-muted">
+      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] whitespace-nowrap text-xs tabular-nums text-muted">
         <span>{start}</span>
         <span className="text-center">{middle}</span>
         <span className="text-right">{end}</span>

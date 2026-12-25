@@ -3,14 +3,15 @@
 import { H3HexagonLayer, TileLayer } from "@deck.gl/geo-layers";
 import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { MapLibreOverlay } from "@deck.gl/maplibre";
-import { addProtocol, LngLatBounds, type MapMouseEvent, Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { addProtocol, type MapMouseEvent, Map as MapLibreMap, NavigationControl, type PaddingOptions, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { cellsToMultiPolygon, cellToLatLng, latLngToCell } from "h3-js";
-import { Protocol } from "pmtiles";
+import { cellsToMultiPolygon, latLngToCell } from "h3-js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CellTooltip, moveTooltip } from "@/components/map/CellTooltip";
+import type { Rgb } from "@/components/map/colorScale";
 import { HEX_LAYERS, isAvailable, TREES_LAYER, TREES_MIN_ZOOM } from "@/components/map/layers";
 import { buildMapStyle, CELLS_SOURCE, cellSourceLayer, FIRST_OVERLAY_LAYER, LABEL_LAYER } from "@/components/map/mapStyle";
+import { pmtilesProtocol } from "@/lib/archives";
 import { cityFileUrl, gridLevelAt } from "@/lib/data";
 import { type LngLat, treeTileLoader } from "@/lib/treeTiles";
 import { useMapStore } from "@/store/useMapStore";
@@ -25,19 +26,29 @@ const belowLabels: object = { beforeId: LABEL_LAYER };
 /** Deck.gl raises opacity to the power 1/2.2. Undo that, so 50% on the slider covers 50%. */
 const shaderOpacity = (opacity: number) => opacity ** 2.2;
 
-const NEIGHBORHOOD_MAX_ZOOM = 14;
+const FOCUS_MAX_ZOOM = 14;
+
+/** Outline colors: the filtered neighborhood, then the two being compared, as in ComparePanel. */
+const OUTLINE_COLORS = [[127, 224, 210], [221, 122, 44], [144, 133, 233]] as const satisfies Rgb[];
 
 let mapLibreConfigured = false;
 function configureMapLibre() {
   if (mapLibreConfigured) return;
   // MapLibre 6 cannot find its own worker once bundled, so point it at the emitted file.
   setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
-  addProtocol("pmtiles", new Protocol().tile);
+  addProtocol("pmtiles", pmtilesProtocol.tile);
   mapLibreConfigured = true;
 }
 
+interface MapViewProps {
+  city: CityConfig;
+  grid: GridLevel[];
+  /** Pixels along each edge to leave free when moving to a place, because panels cover them. */
+  clearance: PaddingOptions;
+}
+
 /** Mount with key={city.id}: changing city replaces the map and its sources. */
-export default function MapView({ city, grid }: { city: CityConfig; grid: GridLevel[] }) {
+export default function MapView({ city, grid, clearance }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -51,6 +62,8 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
   const selectedIds = useMapStore((state) => state.selectedIds);
   const hoveredId = useMapStore((state) => state.hoveredId);
   const neighborhoodId = useMapStore((state) => state.neighborhoodId);
+  const pins = useMapStore((state) => state.pins);
+  const focus = useMapStore((state) => state.focus);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -72,7 +85,7 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
     });
     mapRef.current = map;
     map.touchZoomRotate.disableRotation();
-    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
 
     const overlay = new MapLibreOverlay({ interleaved: true, layers: [] });
     map.addControl(overlay);
@@ -153,25 +166,27 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
     return rows;
   }, [cityData, tileCells, level]);
 
-  /** Rings around the chosen neighborhood, which can be in several parts. */
-  const outline = useMemo(() => {
-    if (!cityData || !level || neighborhoodId === null) return [];
-    const members = [...cityData.cells.values()].filter(
-      (cell) => cell.neighborhood_id === neighborhoodId && cell.resolution === level.resolution,
-    );
-    return cellsToMultiPolygon(members.map((cell) => cell.h3_index), true).flat() as LngLat[][];
-  }, [cityData, level, neighborhoodId]);
+  /** Rings around the filtered and the compared neighborhoods. Each can be in several parts. */
+  const outlines = useMemo(() => {
+    if (!cityData) return [];
+    const finest = Math.max(...grid.map(({ resolution }) => resolution));
+    return [neighborhoodId, ...pins].flatMap((id, index) => {
+      // A neighborhood that is both filtered and compared is drawn once, in its comparison color.
+      if (id === null || (index === 0 && pins.includes(id))) return [];
+      const members = [...cityData.cells.values()].filter((cell) => cell.neighborhood_id === id && cell.resolution === finest);
+      const rings = cellsToMultiPolygon(members.map((cell) => cell.h3_index), true).flat() as LngLat[][];
+      return rings.map((ring) => ({ ring, color: OUTLINE_COLORS[index]! }));
+    });
+  }, [cityData, grid, neighborhoodId, pins]);
 
   useEffect(() => {
-    if (!cityData || neighborhoodId === null) return;
-    const bounds = new LngLatBounds();
-    for (const cell of cityData.cells.values()) {
-      if (cell.neighborhood_id !== neighborhoodId) continue;
-      const [lat, lng] = cellToLatLng(cell.h3_index);
-      bounds.extend([lng, lat]);
-    }
-    if (!bounds.isEmpty()) mapRef.current?.fitBounds(bounds, { padding: 72, maxZoom: NEIGHBORHOOD_MAX_ZOOM });
-  }, [cityData, neighborhoodId]);
+    if (!focus) return;
+    // Wait a frame: opening the map from a full-screen list also resizes it.
+    const frame = requestAnimationFrame(() =>
+      mapRef.current?.fitBounds(focus.bounds, { padding: clearance, maxZoom: FOCUS_MAX_ZOOM }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [focus, clearance]);
 
   const loadTrees = useMemo(() => treeTileLoader(cityFileUrl(city.id, "trees.pmtiles")), [city.id]);
 
@@ -214,16 +229,21 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
       getLineWidth: selectedIds.size > 60 ? 1.25 : 2.5,
       updateTriggers: { getLineWidth: selectedIds.size > 60 },
     });
-    const neighborhood = new PathLayer<LngLat[]>({
-      id: "neighborhood",
-      data: outline,
-      ...belowLabels,
-      getPath: (ring) => ring,
-      getColor: [221, 122, 44],
-      getWidth: 3,
-      widthUnits: "pixels",
-      jointRounded: true,
-    });
+    // A dark line under each colored one keeps it visible on any layer.
+    const outlineLayers = [6, 3].map(
+      (width) =>
+        new PathLayer<(typeof outlines)[number]>({
+          id: `outline-${width}`,
+          data: outlines,
+          ...belowLabels,
+          getPath: ({ ring }) => ring,
+          getColor: ({ color }) => (width === 3 ? [...color] : [14, 18, 22]),
+          getWidth: width,
+          widthUnits: "pixels",
+          jointRounded: true,
+        }),
+    );
+
     const hovered = new H3HexagonLayer<string>({
       id: "h3-hovered",
       data: hoveredId ? [hoveredId] : [],
@@ -264,8 +284,8 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
           }),
       });
 
-    overlayRef.current?.setProps({ layers: [...hexagons, hovered, selected, neighborhood, trees] });
-  }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, outline, loadTrees]);
+    overlayRef.current?.setProps({ layers: [...hexagons, hovered, selected, ...outlineLayers, trees] });
+  }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, outlines, loadTrees]);
 
   return (
     <div className="absolute inset-0">

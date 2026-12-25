@@ -1,3 +1,6 @@
+import { cellToLatLng } from "h3-js";
+import type { Bounds } from "@/types/spatial";
+
 export type Point = readonly [number, number];
 
 /** An area drawn on the scatter plot, in data units. */
@@ -26,4 +29,13 @@ export function pointsInArea(points: Float64Array, area: BrushArea): number[] {
     if (inside) hits.push(i);
   }
   return hits;
+}
+
+/** Bounds of the cells' centers. Null for no cells. */
+export function boundsOf(cellIds: readonly string[]): Bounds | null {
+  if (cellIds.length === 0) return null;
+  const centers = cellIds.map((id) => cellToLatLng(id));
+  const lats = centers.map(([lat]) => lat);
+  const lngs = centers.map(([, lng]) => lng);
+  return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }

@@ -20,6 +20,8 @@ WEB_DATA_DIR = ETL_DIR.parent / "web" / "public" / "data"
 WGS84 = 4326
 
 # Mirrors H3CellMetrics in web/src/types/spatial.ts (enforced by etl/tests).
+# Counts behind the metrics, kept in the pipeline to weight averages over several cells.
+WEIGHT_FIELDS = ["population", "block_faces"]
 IDENTITY_FIELDS = ["h3_index", "resolution", "neighborhood_id", "neighborhood_name"]
 METRIC_FIELDS = [
     "tree_count_osm",

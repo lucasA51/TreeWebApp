@@ -116,7 +116,7 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
   const [dryFeels, rainyFeels] = season("heat_index_max_c");
 
   return (
-    <section aria-label="Seasonal climate" className="border-t border-line px-4 py-3">
+    <section aria-label="Seasonal climate" className="px-4 py-3">
       <h2 className="text-sm font-semibold text-ink">Climate through the year</h2>
       <p className="mt-0.5 text-xs text-muted">
         Dry-season afternoons reach {dryAir} °C and feel like {dryFeels} °C. Rainy-season ones reach {rainyAir} °C but feel like{" "}
