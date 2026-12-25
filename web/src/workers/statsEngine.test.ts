@@ -1,0 +1,68 @@
+import { cellToLatLng, latLngToCell } from "h3-js";
+import { describe, expect, it } from "vitest";
+import { correlate, ranks } from "@/lib/stats";
+import type { H3CellRecord } from "@/types/spatial";
+import { StatsEngine } from "@/workers/statsEngine";
+
+const X = [0, 0, 5, 12, 12, 30, 55, 80, 80, 100];
+const Y = [6.1, 4.8, 5.2, 4.8, 3.0, 2.2, 2.9, -1.5, 0.4, -3.3];
+const floats = (values: number[]) => Float64Array.from(values);
+
+describe("correlate", () => {
+  it("matches scipy.stats.linregress and spearmanr, ties included", () => {
+    const result = correlate(floats(X), floats(Y))!;
+    expect(result.n).toBe(10);
+    expect(result.pearson).toBeCloseTo(-0.940748893519277, 12);
+    expect(result.spearman).toBeCloseTo(-0.9448030564181317, 12);
+    expect(result.r2).toBeCloseTo(0.8850084806577441, 12);
+    expect(result.slope).toBeCloseTo(-0.07608502421381722, 12);
+    expect(result.intercept).toBeCloseTo(5.305579905596764, 12);
+    expect(result.xRange).toEqual([0, 100]);
+  });
+
+  it("averages tied ranks", () => {
+    expect([...ranks(floats([10, 20, 10, 30]))]).toEqual([1.5, 3, 1.5, 4]);
+  });
+
+  it("has no answer for two points, or when one value never varies", () => {
+    expect(correlate(floats([1, 2]), floats([3, 4]))).toBeNull();
+    expect(correlate(floats([5, 5, 5]), floats([1, 2, 3]))).toBeNull();
+  });
+});
+
+describe("StatsEngine", () => {
+  const at = (lat: number, lng: number, resolution: 8 | 9, neighborhood_id: string, x: number | null, y: number | null) =>
+    ({ h3_index: latLngToCell(lat, lng, resolution), resolution, neighborhood_id, canopy_cover_pct: x, uhi_anomaly_delta_t: y }) as H3CellRecord;
+  const cells = [
+    at(10.0, 20.0, 9, "a", 10, 5),
+    at(10.1, 20.1, 9, "a", 50, 1),
+    at(10.2, 20.2, 9, "b", 90, -4),
+    at(10.1, 20.1, 8, "b", 40, 2),
+    at(10.15, 20.15, 9, "b", null, 2),
+  ];
+  const engine = new StatsEngine();
+  engine.load(cells);
+  const everywhere = { bounds: [19, 9, 21, 11] as [number, number, number, number], resolution: 9 as const, neighborhoodId: null, selectedIds: new Set<string>() };
+
+  it("keeps the cells of one resolution that have both values", () => {
+    const view = engine.query(everywhere);
+    expect(view.ids).toEqual([0, 1, 2].map((i) => cells[i]!.h3_index));
+    expect([...view.points]).toEqual([10, 5, 50, 1, 90, -4]);
+    expect(view.stats?.n).toBe(3);
+    expect(view.yRange).toEqual([-4, 5]);
+  });
+
+  it("filters by the cell's center, or by neighborhood wherever the map is", () => {
+    const [lat, lng] = cellToLatLng(cells[1]!.h3_index);
+    const bounds: [number, number, number, number] = [lng - 0.01, lat - 0.01, lng + 0.01, lat + 0.01];
+    expect(engine.query({ ...everywhere, bounds }).ids).toEqual([cells[1]!.h3_index]);
+    expect(engine.query({ ...everywhere, bounds, neighborhoodId: "b" }).ids).toEqual([cells[2]!.h3_index]);
+  });
+
+  it("reports the selected cells apart", () => {
+    const view = engine.query({ ...everywhere, selectedIds: new Set([cells[2]!.h3_index, "elsewhere"]) });
+    expect([...view.selectedPoints]).toEqual([90, -4]);
+    expect(view.selectedStats).toBeNull();
+    expect(view.stats?.n).toBe(3);
+  });
+});
