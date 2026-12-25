@@ -71,21 +71,21 @@ export function Dashboard() {
 
           <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-full flex-col items-start gap-2 pt-3 *:pointer-events-auto max-lg:right-0 lg:bottom-3">
             {isDesktop ? (
-              <header className="mx-3 rounded-xl border border-line bg-panel px-3 py-2 shadow-xl">
-                <CitySwitcher className="text-sm font-semibold text-ink" />
+              <header className="glass mx-3 rounded-xl px-3 py-2">
+                <CitySwitcher className="font-serif text-base text-ink" />
                 <p className="text-xs text-muted">{loading && !error ? "Loading data…" : "Urban trees and heat"}</p>
               </header>
             ) : (
               <LayerPills />
             )}
             {isSample && (
-              <p className="mx-3 flex items-center gap-1.5 rounded-lg border border-warn/50 bg-panel px-2.5 py-1.5 text-xs text-warn shadow-xl">
+              <p className="glass mx-3 flex items-center gap-1.5 rounded-lg !border-warn/50 px-2.5 py-1.5 text-xs text-warn">
                 <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
                 Sample data, not real measurements
               </p>
             )}
             {error && (
-              <p role="alert" className="mx-3 rounded-lg border border-danger/60 bg-panel px-2.5 py-1.5 text-xs text-danger shadow-xl">
+              <p role="alert" className="glass mx-3 rounded-lg !border-danger/60 px-2.5 py-1.5 text-xs text-danger">
                 {error}
               </p>
             )}

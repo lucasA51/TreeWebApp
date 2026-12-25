@@ -4,7 +4,7 @@ import { type ScopeView, SUMMARY_METRICS } from "@/workers/statsEngine";
 
 const LABELS: Record<(typeof SUMMARY_METRICS)[number], string> = {
   canopy_cover_pct: "Canopy cover",
-  uhi_anomaly_delta_t: "Vs. city mean",
+  uhi_anomaly_delta_t: "Ground vs. mean",
   priority_planting_score: "Planting priority",
 };
 
@@ -23,8 +23,8 @@ export function KpiBar({ view }: { view: ScopeView | null }) {
           const value = view?.averages[metric] ?? null;
           return (
             <div key={metric} className="flex flex-col-reverse">
-              <dt className="truncate text-xs text-muted">{LABELS[metric]}</dt>
-              <dd className="text-lg font-semibold leading-6 text-ink">
+              <dt className="truncate text-2xs text-muted">{LABELS[metric]}</dt>
+              <dd className="whitespace-nowrap text-lg font-semibold leading-6 tabular-nums text-ink">
                 {value === null ? "–" : metric === "priority_planting_score" ? value.toFixed(0) : METRIC_TEXT[metric]!.format(value)}
               </dd>
             </div>

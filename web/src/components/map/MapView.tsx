@@ -31,7 +31,12 @@ const MIN_ZOOM = 8;
 const MARGIN_DEG = 0.6; // how far the map can be dragged beyond a city's bbox
 
 /** Outline colors: the filtered neighborhood, then the two being compared, as in ComparePanel. */
-const OUTLINE_COLORS = [[127, 224, 210], [221, 122, 44], [144, 133, 233]] as const satisfies Rgb[];
+const OUTLINE_COLORS = [[127, 224, 210], [229, 129, 42], [144, 133, 233]] as const satisfies Rgb[];
+const INK: Rgb = [242, 245, 247];
+/** Drawn under light lines and dots, so that they stay visible on any color. */
+const CASING: Rgb = [12, 16, 20];
+/** Leaves a gap between hexagons, so that neighbors of the same color still read as cells. */
+const CELL_COVERAGE = 0.95;
 
 let mapLibreConfigured = false;
 function configureMapLibre() {
@@ -248,6 +253,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
           visible: layers[id].visible,
           opacity: shaderOpacity(layers[id].opacity),
           getHexagon: (cell) => cell.h3_index,
+          coverage: CELL_COVERAGE,
           getFillColor: (cell) => {
             const rgb = color(cell, metrics);
             return rgb ? [...rgb, 255] : [0, 0, 0, 0];
@@ -272,7 +278,6 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
       getLineWidth: selectedIds.size > 60 ? 1.25 : 2.5,
       updateTriggers: { getLineWidth: selectedIds.size > 60 },
     });
-    // A dark line under each colored one keeps it visible on any layer.
     const outlineLayers = [6, 3].map(
       (width) =>
         new PathLayer<(typeof outlines)[number]>({
@@ -280,21 +285,29 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
           data: outlines,
           ...belowLabels,
           getPath: ({ ring }) => ring,
-          getColor: ({ color }) => (width === 3 ? [...color] : [14, 18, 22]),
+          getColor: ({ color }) => [...(width === 3 ? color : CASING)],
           getWidth: width,
           widthUnits: "pixels",
           jointRounded: true,
         }),
     );
 
-    const hovered = new H3HexagonLayer<string>({
-      id: "h3-hovered",
-      data: hoveredId ? [hoveredId] : [],
-      ...belowRoads,
-      getHexagon: (id) => id,
-      getFillColor: [255, 255, 255, 90],
-      extruded: false,
-    });
+    // Lines only: a fill would change the color that is being read.
+    const hovered = ([[5, CASING], [2.5, INK]] as const).map(
+      ([width, color]) =>
+        new H3HexagonLayer<string>({
+          id: `h3-hovered-${width}`,
+          data: hoveredId ? [hoveredId] : [],
+          ...belowLabels,
+          getHexagon: (id) => id,
+          extruded: false,
+          filled: false,
+          stroked: true,
+          lineWidthUnits: "pixels",
+          getLineColor: [...color],
+          getLineWidth: width,
+        }),
+    );
 
     const trees =
       isAvailable(TREES_LAYER, metrics) &&
@@ -323,11 +336,11 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
             stroked: true,
             lineWidthUnits: "pixels",
             getLineWidth: 1.5,
-            getLineColor: [14, 18, 22],
+            getLineColor: [...CASING],
           }),
       });
 
-    overlayRef.current?.setProps({ layers: [...hexagons, hovered, selected, ...outlineLayers, trees] });
+    overlayRef.current?.setProps({ layers: [...hexagons, selected, ...outlineLayers, ...hovered, trees] });
   }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, outlines, loadTrees, city.id]);
 
   return (

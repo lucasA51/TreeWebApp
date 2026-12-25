@@ -37,7 +37,7 @@ export function DownloadCells({
           type="button"
           disabled={count === 0}
           onClick={() => void download(id)}
-          className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-ink disabled:opacity-50 lg:h-9"
+          className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-ink hover:bg-raised disabled:opacity-50 lg:h-9"
         >
           <Download aria-hidden className="size-3.5" />
           {label}
