@@ -6,6 +6,7 @@
   <city>/<city>_trees.pmtiles       individual OpenStreetMap trees; layer trees
   <city>/<city>_climate_series.json monthly climate history and averages
   <city>/<city>_metrics.json        columnar H3CellMetrics plus provenance
+  <city>/<city>_neighborhoods.json  averages, tree gap and top priority cells per neighborhood
 
 Usage: python etl/scripts/03_export_tiles.py [--city ID]
 """
@@ -40,6 +41,7 @@ SCHEMA_VERSION = 2
 METRICS_BUDGET_BYTES = 600_000  # gzipped, per city
 BASEMAP_MAX_ZOOM = 13
 TREES_ZOOMS = (11, 14)  # thinned at the lower zooms, complete at the last
+TOP_CELLS = 3  # top priority cells listed per neighborhood
 BIVARIATE_METRICS = ("canopy_cover_pct", "uhi_anomaly_delta_t")
 
 # Overture road class -> (basemap tier, first zoom it appears at)
@@ -188,6 +190,47 @@ def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any],
     }
 
 
+def neighborhood_rollups(cells: pd.DataFrame, target_pct: float) -> list[dict[str, Any]]:
+    """Summarize the finest cells of each neighborhood. An average is null when none of them has a value.
+
+    Street arborization is weighted by block faces, so it equals the share over all of its faces.
+    The other averages count every cell equally: H3 cells of one resolution have nearly the same area.
+    """
+    finest = cells[cells["resolution"] == cells["resolution"].max()]
+    groups = finest.assign(tree_faces=finest["street_arborization_pct"] * finest["block_faces"]).groupby("neighborhood_id")
+    faces = groups["block_faces"].sum()
+    trees = groups["tree_faces"].sum() / faces.where(faces > 0)
+    rollups = pd.DataFrame(
+        {
+            "name": groups["neighborhood_name"].first(),
+            "cell_count": groups.size(),
+            "population": groups["population"].sum(min_count=1).round(),
+            "canopy_cover_pct": groups["canopy_cover_pct"].mean().round(1),
+            "uhi_anomaly_delta_t": groups["uhi_anomaly_delta_t"].mean().round(1),
+            "street_arborization_pct": trees.round(1),
+            "arborization_gap_pct": (target_pct - trees).clip(lower=0).round(1),
+            "priority_planting_score": groups["priority_planting_score"].mean().round(1),
+        }
+    )
+    ranked = finest[finest["priority_planting_score"] > 0].sort_values("priority_planting_score", ascending=False)
+    top = ranked.groupby("neighborhood_id")["h3_index"].apply(lambda ids: ids.head(TOP_CELLS).tolist())
+    rollups = rollups.astype(object).where(rollups.notna(), None)
+    return [{"id": i, **row, "top_priority_cells": top.get(i, [])} for i, row in rollups.to_dict("index").items()]
+
+
+def export_neighborhoods(city: City, cells: pd.DataFrame, target_pct: float) -> None:
+    output = city.web_dir / f"{city.id}_neighborhoods.json"
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "city_id": city.id,
+        "resolution": int(cells["resolution"].max()),
+        "arborization_target_pct": target_pct,
+        "neighborhoods": neighborhood_rollups(cells, target_pct),
+    }
+    write_json(output, payload, compact=True)
+    log.info("%s: %.0f KB", output.name, output.stat().st_size / 1e3)
+
+
 def export_climate(city: City, provenance: dict[str, Any]) -> None:
     source, output = city.raw_dir / "climate.json", city.web_dir / f"{city.id}_climate_series.json"
     output.unlink(missing_ok=True)
@@ -209,6 +252,7 @@ def export_city(city: City, config: dict[str, Any]) -> None:
         raise SystemExit(f"{metrics.name} is {gzipped} bytes gzipped, over the {METRICS_BUDGET_BYTES} byte budget")
     log.info("%s: %.0f KB, %.0f KB gzipped", metrics.name, metrics.stat().st_size / 1e3, gzipped / 1e3)
 
+    export_neighborhoods(city, cells, config["arborization_target_pct"])
     export_climate(city, provenance)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)

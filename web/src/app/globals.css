@@ -7,9 +7,15 @@
   --color-ink: #f2f5f7;
   --color-muted: #a3b0ba;
   --color-accent: #2f9d8f;
+  --color-warm: #dd7a2c;
+  --color-cool: #9085e9;
   --color-warn: #f5b83d;
   --color-danger: #ff8f7d;
   --font-sans: system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+:root {
+  --nav-height: calc(60px + env(safe-area-inset-bottom));
 }
 
 body {
@@ -17,7 +23,22 @@ body {
   color: var(--color-ink);
 }
 
-/* MapLibre's controls ship light only. */
+/* The drag area of the bottom sheet covers its whole header. */
+[data-vaul-handle].sheet-handle {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  background: none;
+  opacity: 1;
+  cursor: grab;
+}
+
+/* MapLibre's controls ship light only, and too small for thumbs. */
+.maplibregl-ctrl-group button {
+  width: 40px !important;
+  height: 40px !important;
+}
 .maplibregl-ctrl-group {
   background: #1b2127 !important;
 }

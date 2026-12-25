@@ -91,8 +91,9 @@ def test_interpolation_is_weighted_by_faces_and_nulls_thin_cells():
         crs=epsg,
     )
     result = build.street_arborization(grid, tracts, epsg, min_faces=3)
-    assert result[0] == 90.0  # not 50, the unweighted mean of 100% and 0%
-    assert pd.isna(result[1])
+    assert result["street_arborization_pct"][0] == 90.0  # not 50, the unweighted mean of 100% and 0%
+    assert result["block_faces"][0] == 100.0
+    assert result.loc[1].isna().all()
 
 
 def test_population_is_conserved_when_shared_out_to_cells():
@@ -100,8 +101,9 @@ def test_population_is_conserved_when_shared_out_to_cells():
     cells = [shapely.box(x, y, x + 500, y + 500) for x in range(0, 2000, 500) for y in (0, 500)]
     grid = gpd.GeoDataFrame({"h3_index": [str(i) for i in range(8)]}, geometry=cells, crs=epsg)
     tracts = gpd.GeoDataFrame({"population": [1000.0]}, geometry=[shapely.box(300, 100, 1700, 900)], crs=epsg)
-    density = build.population_density(grid, tracts, gpd.GeoDataFrame(geometry=[shapely.box(0, 0, 2000, 1000)], crs=epsg), epsg)
-    assert (density * 0.25).sum() == pytest.approx(1000)
+    result = build.population(grid, tracts, gpd.GeoDataFrame(geometry=[shapely.box(0, 0, 2000, 1000)], crs=epsg), epsg)
+    assert result["population"].sum() == pytest.approx(1000)
+    assert (result["population_density"] * 0.25).sum() == pytest.approx(1000)
 
 
 def test_cell_means_skip_water_and_null_cells_that_are_mostly_water():
@@ -124,6 +126,28 @@ def test_priority_needs_heat_people_and_missing_canopy():
     )
     score = build.priority_score(cells)
     assert score[:5].tolist() == [100.0, 0.0, 0.0, 0.0, 25.0] and pd.isna(score[5])
+
+
+def test_neighborhood_rollups():
+    cells = pd.DataFrame(
+        {
+            "h3_index": ["coarse", "a1", "a2", "a3", "b1"],
+            "resolution": [8, 9, 9, 9, 9],
+            "neighborhood_id": ["a", "a", "a", "a", "b"],
+            "neighborhood_name": ["A", "A", "A", "A", "B"],
+            "street_arborization_pct": [99.0, 80.0, 20.0, None, None],
+            "block_faces": [9.0, 10.0, 30.0, None, None],
+            "population": [1.0, 100.0, 50.4, 0.0, None],
+            "canopy_cover_pct": [99.0, 10.0, 20.0, 60.0, None],
+            "uhi_anomaly_delta_t": [9.0, 4.0, 5.0, None, None],
+            "priority_planting_score": [99.0, 5.0, 40.0, 0.0, None],
+        }
+    )
+    a, b = export.neighborhood_rollups(cells, target_pct=65)
+    assert (a["cell_count"], a["population"], a["canopy_cover_pct"], a["uhi_anomaly_delta_t"]) == (3, 150, 30.0, 4.5)
+    assert (a["street_arborization_pct"], a["arborization_gap_pct"]) == (35.0, 30.0)  # 14 of 40 faces
+    assert a["top_priority_cells"] == ["a2", "a1"]
+    assert b["population"] is None and b["arborization_gap_pct"] is None and b["top_priority_cells"] == []
 
 
 # --- Satellite composites ---
@@ -243,6 +267,16 @@ def test_metrics_file_is_consistent(city):
     limits |= {"ndvi_mean": (-1, 1), "lst_celsius": (15, 70), "priority_planting_score": (0, 100)}
     for metric, (low, high) in limits.items():
         assert all(v is None or low <= v <= high for v in columns.get(metric, []))
+
+
+@CITIES
+def test_neighborhoods_match_the_metrics(city):
+    data = json.loads((city.web_dir / f"{city.id}_neighborhoods.json").read_text(encoding="utf-8"))
+    columns = json.loads((city.web_dir / f"{city.id}_metrics.json").read_text(encoding="utf-8"))["columns"]
+    finest = {c: n for c, n, r in zip(columns["h3_index"], columns["neighborhood_id"], columns["resolution"]) if r == data["resolution"]}
+    assert {n["id"] for n in data["neighborhoods"]} == set(finest.values())
+    assert sum(n["cell_count"] for n in data["neighborhoods"]) == len(finest)
+    assert all(finest[cell] == n["id"] for n in data["neighborhoods"] for cell in n["top_priority_cells"])
 
 
 @CITIES

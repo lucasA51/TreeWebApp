@@ -32,7 +32,7 @@ describe("correlate", () => {
 
 describe("StatsEngine", () => {
   const at = (lat: number, lng: number, resolution: 8 | 9, neighborhood_id: string, x: number | null, y: number | null) =>
-    ({ h3_index: latLngToCell(lat, lng, resolution), resolution, neighborhood_id, canopy_cover_pct: x, uhi_anomaly_delta_t: y }) as H3CellRecord;
+    ({ h3_index: latLngToCell(lat, lng, resolution), resolution, neighborhood_id, canopy_cover_pct: x, uhi_anomaly_delta_t: y, priority_planting_score: null }) as H3CellRecord;
   const cells = [
     at(10.0, 20.0, 9, "a", 10, 5),
     at(10.1, 20.1, 9, "a", 50, 1),
@@ -50,13 +50,17 @@ describe("StatsEngine", () => {
     expect([...view.points]).toEqual([10, 5, 50, 1, 90, -4]);
     expect(view.stats?.n).toBe(3);
     expect(view.yRange).toEqual([-4, 5]);
+    // The cell without canopy still counts as in scope, and in the average temperature.
+    expect(view.cellCount).toBe(4);
+    expect(view.averages).toEqual({ canopy_cover_pct: 50, uhi_anomaly_delta_t: 1, priority_planting_score: null });
+    expect(engine.cellIds(everywhere)).toEqual([0, 1, 2, 4].map((i) => cells[i]!.h3_index));
   });
 
-  it("filters by the cell's center, or by neighborhood wherever the map is", () => {
+  it("filters by the cell's center, or by neighborhood wherever the map is and however far out", () => {
     const [lat, lng] = cellToLatLng(cells[1]!.h3_index);
     const bounds: [number, number, number, number] = [lng - 0.01, lat - 0.01, lng + 0.01, lat + 0.01];
     expect(engine.query({ ...everywhere, bounds }).ids).toEqual([cells[1]!.h3_index]);
-    expect(engine.query({ ...everywhere, bounds, neighborhoodId: "b" }).ids).toEqual([cells[2]!.h3_index]);
+    expect(engine.query({ ...everywhere, bounds, resolution: 8, neighborhoodId: "b" }).ids).toEqual([cells[2]!.h3_index]);
   });
 
   it("reports the selected cells apart", () => {
