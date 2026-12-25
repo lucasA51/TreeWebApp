@@ -40,6 +40,8 @@ const BASE_OPTION: ChartOption = {
   tooltip: TOOLTIP_STYLE,
   // The areas only report where they were drawn: `selectedIds` in the store decides what is selected.
   brush: { seriesIndex: [], brushStyle: { borderWidth: 1, color: "rgba(242,245,247,0.12)", borderColor: COLORS.ink } },
+  // ECharts adds a toolbox to every chart with a brush. The buttons below the plot replace it.
+  toolbox: { show: false },
   series: [
     { id: "cells", type: "scatter", dimensions: ["x", "y"], itemStyle: { color: COLORS.points }, large: true, largeThreshold: 1000 },
     { id: "trend", type: "line", silent: true, symbol: "none", lineStyle: { color: COLORS.warm, width: 2.5 } },
