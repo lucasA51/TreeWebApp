@@ -5,7 +5,7 @@ import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CitySwitcher } from "@/components/layout/CitySwitcher";
 import { type SheetLevel, sheetCover } from "@/components/layout/sheetLevels";
-import { LayerPanel, TopLayerLegend } from "@/components/map/LayerPanel";
+import { LayerPanel, LegendCard } from "@/components/map/LayerPanel";
 import { LayerPills } from "@/components/map/LayerPills";
 import { HEX_LAYERS } from "@/components/map/layers";
 import { loadCityData, loadCityIndex, loadClimate } from "@/lib/data";
@@ -76,7 +76,10 @@ export function Dashboard() {
                 <p className="text-xs text-muted">{loading && !error ? "Loading data…" : "Urban trees and heat"}</p>
               </header>
             ) : (
-              <LayerPills />
+              // A full sheet covers half of each pill, so they give way to it.
+              <div inert={sheet === "full"} className="w-full transition-opacity duration-200 inert:pointer-events-none inert:opacity-0">
+                <LayerPills />
+              </div>
             )}
             {isSample && (
               <p className="glass mx-3 flex items-center gap-1.5 rounded-lg !border-warn/50 px-2.5 py-1.5 text-xs text-warn">
@@ -85,9 +88,16 @@ export function Dashboard() {
               </p>
             )}
             {error && (
-              <p role="alert" className="glass mx-3 rounded-lg !border-danger/60 px-2.5 py-1.5 text-xs text-danger">
+              <div role="alert" className="glass mx-3 flex items-center gap-2 rounded-lg !border-danger/60 py-1 pl-3 pr-1 text-xs text-danger">
                 {error}
-              </p>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="h-11 shrink-0 rounded-md px-3 font-medium text-ink hover:bg-raised lg:h-8"
+                >
+                  Reload
+                </button>
+              </div>
             )}
             {isDesktop ? (
               <div className="ml-3 flex min-h-0 flex-col">
@@ -95,7 +105,7 @@ export function Dashboard() {
               </div>
             ) : (
               <div className="mb-11 ml-3 mr-16 mt-auto">
-                <TopLayerLegend />
+                <LegendCard />
               </div>
             )}
           </div>

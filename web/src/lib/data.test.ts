@@ -2,7 +2,7 @@ import type { FeatureCollection, Polygon } from "geojson";
 import { latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 import { decodeMetrics, gridLevelAt } from "@/lib/data";
-import { BIVARIATE, bivariateColor, RAMPS, rampColor } from "@/components/map/colorScale";
+import { BIVARIATE, bivariateClass, RAMPS, rampClass, rampColor } from "@/components/map/colorScale";
 import { HEX_LAYERS } from "@/components/map/layers";
 import { exportCells } from "@/lib/exportCells";
 import { pointsInArea } from "@/lib/geometry";
@@ -54,14 +54,19 @@ describe("colors", () => {
     expect(rampColor(RAMPS.heat, 0)).toEqual(RAMPS.heat.stops[3]);
   });
 
+  it("splits each ramp into nine classes, ends included", () => {
+    expect([0, 11, 12, 100].map((value) => rampClass(RAMPS.canopy, value))).toEqual([0, 0, 1, 8]);
+  });
+
   it("gives hot and bare cells the magenta corner, and cool and leafy ones the green corner", () => {
-    expect(bivariateColor(10, 5, [40, 80], [-1, 1])).toEqual(BIVARIATE[2]![0]);
-    expect(bivariateColor(95, -5, [40, 80], [-1, 1])).toEqual(BIVARIATE[0]![2]);
+    const colorOf = (canopy: number, heat: number) => BIVARIATE[bivariateClass(canopy, heat, [40, 80], [-1, 1])];
+    expect(colorOf(10, 5)).toEqual([222, 116, 229]);
+    expect(colorOf(95, -5)).toEqual([55, 127, 69]);
   });
 
   it("draws nothing for a cell without data, in every layer", () => {
     const { cells, metrics } = decodeMetrics(file);
-    expect(HEX_LAYERS.map((layer) => layer.color(cells.get("b")!, metrics))).toEqual(HEX_LAYERS.map(() => null));
+    expect(HEX_LAYERS.map((layer) => layer.color(cells.get("b")!, metrics.tercile_breaks))).toEqual(HEX_LAYERS.map(() => null));
   });
 });
 

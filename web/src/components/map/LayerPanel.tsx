@@ -2,23 +2,21 @@
 
 import { type CSSProperties, type ReactNode, useId } from "react";
 import { MethodologyButton } from "@/components/layout/Methodology";
-import { HEX_LAYERS, type HexLayer, isAvailable, type LayerId, TREES_LAYER } from "@/components/map/layers";
+import { HEX_LAYERS, type HexLayer, isAvailable, METRIC_TEXT, TREES_LAYER } from "@/components/map/layers";
 import { LayerLegend, ProvenanceBadges } from "@/components/map/MapLegend";
-import type { CityData } from "@/lib/data";
-import { useMapStore } from "@/store/useMapStore";
+import { selectHoveredCell, selectTopLayer, useMapStore } from "@/store/useMapStore";
+import type { H3CellRecord } from "@/types/spatial";
 
 /** Every layer with its switch, legend, opacity and sources. */
 export function LayerList() {
-  const metrics = useMapStore((state) => state.cityData?.metrics);
-  if (!metrics) return null;
   return (
     <ul className="divide-y divide-line">
       {HEX_LAYERS.map((layer) => (
-        <LayerRow key={layer.id} layer={layer} metrics={metrics}>
-          <HexLegend layer={layer} metrics={metrics} />
+        <LayerRow key={layer.id} layer={layer}>
+          <LayerLegend layer={layer} />
         </LayerRow>
       ))}
-      <LayerRow layer={TREES_LAYER} metrics={metrics}>
+      <LayerRow layer={TREES_LAYER}>
         <TreesLegend />
       </LayerRow>
       <li className="flex items-center gap-1.5 px-3 py-2 text-xs text-muted">
@@ -42,39 +40,47 @@ export function LayerPanel() {
   );
 }
 
-/** Phones: the legend of the layer on top. */
-export function TopLayerLegend() {
-  const metrics = useMapStore((state) => state.cityData?.metrics);
-  const layers = useMapStore((state) => state.layers);
-  const layer = metrics && HEX_LAYERS.findLast(({ id, ...info }) => layers[id].visible && isAvailable(info, metrics));
+/** What the layer shows of one cell, in the order of its axes. */
+function reading({ legend, metrics }: HexLayer, cell: H3CellRecord): string {
+  const shown = legend === "bivariate" ? metrics : metrics.slice(0, 1);
+  return shown
+    .map((metric) => {
+      const value = cell[metric];
+      return value === null ? "No data" : METRIC_TEXT[metric]!.format(value);
+    })
+    .join(" · ");
+}
+
+/** Phones: the legend of the layer on top. It also names the tapped hexagon, so that no box covers the map. */
+export function LegendCard() {
+  const layer = useMapStore(selectTopLayer);
+  const cell = useMapStore(selectHoveredCell);
   if (!layer) return null;
   return (
-    <div className="glass w-64 max-w-full rounded-xl px-3 py-2">
-      <p className="mb-1.5 truncate text-ui font-medium text-ink">{layer.label}</p>
-      <HexLegend layer={layer} metrics={metrics} />
-    </div>
+    <section aria-label="Legend" className="glass w-70 max-w-full rounded-xl px-3.5 pb-3 pt-2.5">
+      <h2 className="truncate text-ui font-semibold text-ink">{layer.label}</h2>
+      <p role="status" className="mb-2 flex items-baseline justify-between gap-3 text-xs text-muted">
+        {cell ? (
+          <>
+            <span className="truncate text-soft">{cell.neighborhood_name}</span>
+            <span className="shrink-0 font-semibold tabular-nums text-ink">{reading(layer, cell)}</span>
+          </>
+        ) : (
+          layer.description
+        )}
+      </p>
+      <LayerLegend layer={layer} />
+    </section>
   );
 }
 
-/** The legend at the layer's own opacity, so that it always matches the map. */
-function HexLegend({ layer, metrics }: { layer: HexLayer; metrics: CityData["metrics"] }) {
-  const { opacity } = useMapStore((state) => state.layers[layer.id]);
-  return <LayerLegend layer={layer} metrics={metrics} opacity={opacity} />;
-}
-
-function LayerRow({
-  layer,
-  metrics,
-  children,
-}: {
-  layer: { id: LayerId; label: string; description: string; metrics: (typeof HEX_LAYERS)[number]["metrics"] };
-  metrics: CityData["metrics"];
-  children: ReactNode;
-}) {
+function LayerRow({ layer, children }: { layer: HexLayer | typeof TREES_LAYER; children: ReactNode }) {
   const id = useId();
+  const metrics = useMapStore((state) => state.cityData?.metrics);
+  const failed = useMapStore((state) => state.error !== null);
   const { visible, opacity } = useMapStore((state) => state.layers[layer.id]);
   const updateLayer = useMapStore((state) => state.updateLayer);
-  const available = isAvailable(layer, metrics);
+  const available = !metrics || isAvailable(layer, metrics);
   const percent = Math.round(opacity * 100);
 
   return (
@@ -89,7 +95,7 @@ function LayerRow({
           type="checkbox"
           role="switch"
           checked={visible && available}
-          disabled={!available}
+          disabled={!metrics || !available}
           onChange={(event) => updateLayer(layer.id, { visible: event.target.checked })}
           className="peer sr-only"
         />
@@ -116,7 +122,11 @@ function LayerRow({
             />
             <span className="w-9 text-right tabular-nums text-soft">{percent}%</span>
           </label>
-          <ProvenanceBadges provenance={layer.metrics.map((metric) => metrics.provenance[metric])} withNotes />
+          {metrics ? (
+            <ProvenanceBadges provenance={layer.metrics.map((metric) => metrics.provenance[metric])} withNotes />
+          ) : (
+            !failed && <div aria-hidden className="skeleton h-19" />
+          )}
         </div>
       )}
     </li>

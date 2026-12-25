@@ -65,11 +65,11 @@ export function PrioritiesPanel({ onShowMap }: { onShowMap: () => void }) {
 
   return (
     <section aria-label="Planting priorities" className="px-4 py-3">
-      <h2 className="text-sm font-semibold text-ink">Where planting matters most</h2>
-      <p className="mt-0.5 text-xs text-muted">
+      <h2 className="font-serif text-finding text-ink">Where planting matters most</h2>
+      <p className="mt-1 text-xs text-muted">
         The top {LENGTH} by priority: hot, crowded places with little canopy. A neighborhood&apos;s score is the average of its hexagons.
       </p>
-      <div role="group" aria-label="Rank by" className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-surface p-1">
+      <div role="group" aria-label="Rank by" className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-surface p-1">
         {VIEWS.map(({ id, label }) => (
           <button
             key={id}

@@ -1,6 +1,8 @@
 import type { Ref } from "react";
+import { cssColor } from "@/components/map/colorScale";
 import { HEX_LAYERS, METRIC_TEXT } from "@/components/map/layers";
-import { useMapStore } from "@/store/useMapStore";
+import { Swatch } from "@/components/map/MapLegend";
+import { selectHoveredCell, selectTopLayer, useMapStore } from "@/store/useMapStore";
 import type { MetricKey } from "@/types/spatial";
 
 const OFFSET = 14;
@@ -18,21 +20,26 @@ export function moveTooltip(element: HTMLDivElement | null, x: number, y: number
 export function CellTooltip({ ref }: { ref: Ref<HTMLDivElement> }) {
   const layers = useMapStore((state) => state.layers);
   // A cell hovered on a chart has the chart's own tooltip.
-  const cell = useMapStore(({ hoveredId, hoverSource, cityData }) =>
-    hoveredId && hoverSource === "map" ? cityData?.cells.get(hoveredId) : undefined,
-  );
+  const cell = useMapStore((state) => (state.hoverSource === "map" ? selectHoveredCell(state) : undefined));
+  const layer = useMapStore(selectTopLayer);
   const metadata = useMapStore((state) => state.cityData?.metrics);
   const metrics = new Set<MetricKey>(HEX_LAYERS.filter(({ id }) => layers[id].visible).flatMap((layer) => layer.metrics));
   const isSample = [...metrics].some((metric) => metadata?.provenance[metric]?.is_fixture);
+
+  const color = cell && metadata && layer?.color(cell, metadata.tercile_breaks);
 
   return (
     <div
       ref={ref}
       role="status"
-      className={`pointer-events-none absolute left-0 top-0 z-10 w-60 rounded-lg border border-edge bg-panel px-3 py-2.5 text-ui shadow-float will-change-transform ${cell ? "" : "invisible"}`}
+      // On phones the legend card names the tapped hexagon instead.
+      className={`pointer-events-none absolute left-0 top-0 z-10 w-56 rounded-lg border border-edge bg-panel px-3 py-2.5 text-ui shadow-float will-change-transform max-lg:pointer-coarse:hidden ${cell ? "" : "invisible"}`}
     >
-      <p className="truncate font-medium text-ink">{cell?.neighborhood_name ?? "\u00a0"}</p>
-      <dl className="mt-1 space-y-0.5">
+      <p className="flex items-center gap-2 font-medium text-ink">
+        {layer && color && <Swatch background={cssColor(color)} opacity={layers[layer.id].opacity} className="size-2.5 shrink-0" />}
+        <span className="truncate">{cell?.neighborhood_name ?? "\u00a0"}</span>
+      </p>
+      <dl className="mt-1.5 space-y-0.5">
         {[...metrics].map((metric) => {
           const text = METRIC_TEXT[metric];
           const value = cell?.[metric] ?? null;

@@ -4,6 +4,7 @@ import { MethodologyButton } from "@/components/layout/Methodology";
 import { LayerList } from "@/components/map/LayerPanel";
 import { ComparePanel } from "@/components/panels/ComparePanel";
 import { HeatPanel } from "@/components/panels/HeatPanel";
+import { PanelPlaceholder } from "@/components/panels/PanelPlaceholder";
 import { PrioritiesPanel } from "@/components/panels/PrioritiesPanel";
 import { useMapStore } from "@/store/useMapStore";
 import type { Scope } from "@/workers/useScope";
@@ -25,7 +26,13 @@ export const DATA_PANELS: readonly PanelInfo[] = [
 ];
 
 export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scope: Scope; onShowMap: () => void }) {
+  const cityData = useMapStore((state) => state.cityData);
   const climate = useMapStore((state) => state.climate);
+  const placeholder = (
+    <div className="px-4 py-3">
+      <PanelPlaceholder />
+    </div>
+  );
   switch (panel) {
     case "layers":
       return (
@@ -37,10 +44,13 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
     case "heat":
       return <HeatPanel scope={scope} />;
     case "priorities":
-      return <PrioritiesPanel onShowMap={onShowMap} />;
+      return cityData ? <PrioritiesPanel onShowMap={onShowMap} /> : placeholder;
     case "compare":
-      return <ComparePanel />;
+      return cityData ? <ComparePanel /> : placeholder;
     case "climate":
-      return climate ? <SeasonalClimate climate={climate} /> : <p className="px-4 py-3 text-sm text-muted">This city has no climate history yet.</p>;
+      if (climate) return <SeasonalClimate climate={climate} />;
+      // The climate loads after the rest, so it can still be on its way.
+      if (!cityData || cityData.metrics.context_provenance.climate) return placeholder;
+      return <p className="px-4 py-3 text-ui text-muted">This city has no climate history yet.</p>;
   }
 }

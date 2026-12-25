@@ -1,14 +1,20 @@
 import { type Remote, wrap } from "comlink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CityData } from "@/lib/data";
-import { useMapStore } from "@/store/useMapStore";
+import { type MapState, selectTopLayer, useMapStore } from "@/store/useMapStore";
 import type { StatsWorker } from "@/workers/stats.worker";
-import type { ScopeQuery, ScopeView } from "@/workers/statsEngine";
+import { NO_CLASS, type ScopeQuery, type ScopeView } from "@/workers/statsEngine";
 
 function currentQuery(): ScopeQuery | null {
-  const { viewport, neighborhoodId, selectedIds } = useMapStore.getState();
-  return viewport && { ...viewport, neighborhoodId, selectedIds };
+  const state = useMapStore.getState();
+  const { viewport, neighborhoodId, selectedIds } = state;
+  return viewport && { ...viewport, neighborhoodId, selectedIds, colorBy: selectTopLayer(state)?.id ?? null };
 }
+
+/** Fading a layer changes `layers` too, but not the answer. */
+const affectsQuery = (state: MapState, previous: MapState) =>
+  (["cityData", "viewport", "neighborhoodId", "selectedIds"] as const).some((key) => state[key] !== previous[key]) ||
+  selectTopLayer(state) !== selectTopLayer(previous);
 
 export interface Scope {
   view: ScopeView | null;
@@ -35,6 +41,7 @@ export function useScope(): Scope {
     let outdated = false;
     let stopped = false;
 
+    const { setClassCounts, setError } = useMapStore.getState();
     const update = async () => {
       outdated = true;
       if (running) return;
@@ -47,29 +54,33 @@ export function useScope(): Scope {
           break;
         }
         if (cityData !== loaded) {
-          await stats.load([...cityData.cells.values()]);
+          await stats.load([...cityData.cells.values()], cityData.metrics.tercile_breaks);
           loaded = cityData;
         }
         const query = currentQuery();
         if (!query) break;
         const next = await stats.query(query);
-        if (!stopped) setView(next);
+        if (stopped) break;
+        setView(next);
+        // The legend stands outside the panel that shows the view, so its numbers go through the store.
+        const { colorBy, classStarts } = next;
+        setClassCounts(colorBy && { layerId: colorBy, counts: classStarts.slice(1, NO_CLASS + 1).map((end, cls) => end - classStarts[cls]!) });
       }
       running = false;
     };
     const fail = (error: unknown) => {
       console.error(error);
-      useMapStore.getState().setError("The statistics could not be calculated. Reload the page.");
+      setError("The statistics could not be calculated. Reload the page.");
     };
     worker.addEventListener("error", fail);
 
     update().catch(fail);
     const unsubscribe = useMapStore.subscribe((state, previous) => {
-      const changed = (["cityData", "viewport", "neighborhoodId", "selectedIds"] as const).some((key) => state[key] !== previous[key]);
-      if (changed) update().catch(fail);
+      if (affectsQuery(state, previous)) update().catch(fail);
     });
     return () => {
       stopped = true;
+      setClassCounts(null); // nothing keeps them up to date any more
       workerRef.current = null;
       unsubscribe();
       worker.terminate();
