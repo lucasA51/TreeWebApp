@@ -29,7 +29,7 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
   const cityData = useMapStore((state) => state.cityData);
   const climate = useMapStore((state) => state.climate);
   const placeholder = (
-    <div className="px-4 py-3">
+    <div className="px-5 py-4">
       <PanelPlaceholder />
     </div>
   );
@@ -51,6 +51,6 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
       if (climate) return <SeasonalClimate climate={climate} />;
       // The climate loads after the rest, so it can still be on its way.
       if (!cityData || cityData.metrics.context_provenance.climate) return placeholder;
-      return <p className="px-4 py-3 text-ui text-muted">This city has no climate history yet.</p>;
+      return <p className="px-5 py-4 text-ui text-muted">This city has no climate history yet.</p>;
   }
 }

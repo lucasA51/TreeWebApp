@@ -87,7 +87,7 @@ function Suggestions({ neighborhoods }: { neighborhoods: readonly NeighborhoodSu
   const setPin = useMapStore((state) => state.setPin);
   const pairs = useMemo(() => suggestPairs(neighborhoods), [neighborhoods]);
   return (
-    <div className="mt-4 rounded-xl border border-dashed border-edge p-4">
+    <div className="rounded-xl border border-dashed border-edge p-4">
       <p className="text-ui text-soft">
         Choose two above or pin them from the priority list{pairs.length > 0 ? ", or start with one of these:" : "."}
       </p>
@@ -120,19 +120,19 @@ export function ComparePanel() {
   const summary = a && b && verdict([a, b]);
 
   return (
-    <section aria-label="Compare neighborhoods" className="px-4 py-3">
-      <h2 className="text-xs font-medium text-muted">Compare two neighborhoods</h2>
-      <div className="mt-2 space-y-2">
+    <section aria-label="Compare neighborhoods" className="space-y-4 px-5 py-4">
+      <div className="space-y-2">
+        <h2 className="text-xs font-medium text-muted">Compare two neighborhoods</h2>
         {SLOTS.map(({ slot, letter }) => (
-          <div key={slot} className="flex items-center gap-2.5">
+          <div key={slot} className="flex items-center gap-2">
             <Badge letter={letter} />
             <NeighborhoodSelect label={`Neighborhood ${letter}`} emptyLabel="Choose a neighborhood" value={pins[slot]} onChange={(id) => setPin(slot, id)} />
           </div>
         ))}
       </div>
-      {summary && <p className="mt-4 text-pretty font-serif text-finding text-ink">{summary}</p>}
+      {summary && <p className="text-pretty font-serif text-finding text-ink">{summary}</p>}
       {(a || b) && cityData ? (
-        <table className="mt-3 w-full table-fixed text-sm">
+        <table className="w-full table-fixed text-sm">
           <thead className="text-left text-xs text-muted">
             <tr>
               <td className="w-2/5" />
@@ -168,7 +168,7 @@ export function ComparePanel() {
       ) : (
         <Suggestions neighborhoods={cityData?.neighborhoods ?? []} />
       )}
-      <p className="mt-3 text-xs text-muted">
+      <p className="text-xs text-muted">
         Neighborhood limits are approximate: each hexagon belongs to the nearest named place, unless the census names one.
       </p>
     </section>

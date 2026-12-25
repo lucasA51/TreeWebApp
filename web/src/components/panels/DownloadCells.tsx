@@ -27,7 +27,7 @@ export function DownloadCells({
     }
   };
   return (
-    <div className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-xs text-muted">
+    <div className="flex items-center gap-2 border-t border-line pt-4 text-xs text-muted">
       <p className="min-w-0 flex-1">
         Download the {count.toLocaleString("en")} {isSelection ? "selected" : ""} {count === 1 ? "hexagon" : "hexagons"} with every metric
       </p>

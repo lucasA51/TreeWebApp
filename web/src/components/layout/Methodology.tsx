@@ -10,27 +10,35 @@ import type { CityData } from "@/lib/data";
 import { selectActiveCity, useMapStore } from "@/store/useMapStore";
 import type { ClimateSeries, H3CellRecord } from "@/types/spatial";
 
+const TITLE = "Methodology and data sources";
+
 /** Opens a drawer with the methods and the active city's sources. */
-export function MethodologyButton() {
+export function MethodologyButton({ compact = false }: { compact?: boolean }) {
   return (
     <Dialog.Root>
-      <Dialog.Trigger className="flex h-11 w-full shrink-0 items-center gap-2 border-t border-line px-3 text-sm text-ink hover:bg-raised lg:text-ui">
-        <BookOpen aria-hidden className="size-4 text-muted" />
-        Methodology and data sources
-      </Dialog.Trigger>
+      {compact ? (
+        <Dialog.Trigger aria-label={TITLE} title={TITLE} className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-ink">
+          <BookOpen aria-hidden className="size-4" />
+        </Dialog.Trigger>
+      ) : (
+        <Dialog.Trigger className="flex h-12 w-full items-center gap-2 border-t border-line px-5 text-sm text-ink hover:bg-raised">
+          <BookOpen aria-hidden className="size-4 text-muted" />
+          {TITLE}
+        </Dialog.Trigger>
+      )}
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
         <Dialog.Content
           aria-describedby={undefined}
           className="drawer fixed inset-x-0 bottom-0 z-50 flex h-[92dvh] flex-col rounded-t-2xl border-t border-line bg-panel shadow-2xl outline-none lg:inset-y-0 lg:left-auto lg:right-0 lg:h-auto lg:w-120 lg:rounded-none lg:border-l lg:border-t-0"
         >
-          <div className="flex shrink-0 items-center border-b border-line py-1 pl-4 pr-1">
-            <Dialog.Title className="flex-1 text-base font-semibold text-ink">Methodology and data sources</Dialog.Title>
+          <div className="flex shrink-0 items-center border-b border-line py-1 pl-5 pr-1">
+            <Dialog.Title className="flex-1 text-base font-semibold text-ink">{TITLE}</Dialog.Title>
             <Dialog.Close aria-label="Close" className="grid size-11 place-items-center rounded-lg text-muted hover:bg-raised hover:text-ink">
               <X aria-hidden className="size-5" />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">
             <Content />
           </div>
           {/* The one at the top is out of a thumb's reach on a phone. */}
@@ -46,7 +54,7 @@ export function MethodologyButton() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="border-b border-line py-4 last:border-b-0">
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <h3 className="font-serif text-finding text-ink">{title}</h3>
       <div className="mt-1.5 space-y-2 text-sm leading-relaxed text-muted [&_strong]:font-medium [&_strong]:text-ink">{children}</div>
     </section>
   );
@@ -125,7 +133,7 @@ function Content() {
       </Section>
 
       <Section title={`Data sources for ${city.name}`}>
-        <ProvenanceBadges provenance={[...Object.values(metrics.provenance), ...Object.values(metrics.context_provenance)]} withNotes />
+        <ProvenanceBadges provenance={[...Object.values(metrics.provenance), ...Object.values(metrics.context_provenance)]} />
       </Section>
     </>
   );

@@ -1,6 +1,6 @@
 import { cssGradient, type Ramp, rampPosition, RAMPS } from "@/components/map/colorScale";
 import { signed } from "@/components/map/layers";
-import { useMapStore } from "@/store/useMapStore";
+import { selectHasFailed, useMapStore } from "@/store/useMapStore";
 import { type ScopeView, SUMMARY_METRICS } from "@/workers/statsEngine";
 
 /** Each figure stands over the ramp that colors it on the map, which says whether it is high or low. */
@@ -14,11 +14,10 @@ const FIGURES: Record<(typeof SUMMARY_METRICS)[number], { label: string; format:
 export function KpiBar({ view }: { view: ScopeView | null }) {
   const neighborhood = useMapStore(({ cityData, neighborhoodId }) => cityData?.neighborhoods.find(({ id }) => id === neighborhoodId));
   const loaded = useMapStore((state) => state.cityData !== null);
-  const failed = useMapStore((state) => state.cityData === null && state.error !== null);
+  const failed = useMapStore(selectHasFailed);
   return (
     <div>
-      {/* On desktop the sidebar's button stands at the end of this line. */}
-      <p className="truncate text-xs text-muted lg:pr-8">
+      <p className="truncate text-xs text-muted">
         <span className="font-medium text-ink">{neighborhood?.name ?? (loaded ? "What the map shows" : failed ? "No data" : "Loading data…")}</span>
         {view && (
           <span className="tabular-nums">

@@ -32,7 +32,7 @@ export function HeatPanel({ scope: { view, listCells } }: { scope: Scope }) {
   const { setNeighborhood, setSelected, togglePin } = useMapStore.getState();
 
   return (
-    <section aria-label="Canopy and ground temperature" className="px-4 py-3">
+    <section aria-label="Canopy and ground temperature" className="space-y-4 px-5 py-4">
       <div className="flex items-center gap-2 text-xs">
         <NeighborhoodSelect label="Area" emptyLabel="What the map shows" value={neighborhoodId} onChange={setNeighborhood} />
         {neighborhoodId && (
@@ -48,42 +48,49 @@ export function HeatPanel({ scope: { view, listCells } }: { scope: Scope }) {
         )}
       </div>
 
-      <h2 className="mb-1 mt-4 text-xs font-medium text-muted">Canopy and ground temperature</h2>
-      {view ? (
-        <>
-          {/* Room for two lines, so that the plot holds still while panning. */}
-          <p className="min-h-12 text-pretty font-serif text-finding text-ink">
+      <div>
+        <h2 className="text-xs font-medium text-muted">Canopy and ground temperature</h2>
+        {view ? (
+          // Room for two lines, so that the plot holds still while panning.
+          <p className="mt-1 min-h-12 text-pretty font-serif text-finding text-ink">
             {view.stats
               ? describe(view.stats)
               : `Too few hexagons with data here. A correlation needs at least ${MIN_POINTS}, so try zooming or another area.`}
           </p>
+        ) : (
+          <PanelPlaceholder />
+        )}
+      </div>
+
+      {view && (
+        <>
           <StatsTable view={view} />
-          <CanopyHeatScatter view={view} />
-          <div className="mt-1 flex min-h-11 items-center justify-between gap-2 text-xs text-muted lg:min-h-8">
-            {selectedCount === 0 ? (
-              "Draw on the plot or pick hexagons on the map to select them."
-            ) : (
-              <>
-                <span className="text-soft">{selectionText(selectedCount, view.selectedPoints.length / 2)}</span>
-                <button
-                  type="button"
-                  aria-label="Clear selection"
-                  onClick={() => setSelected([])}
-                  className="h-11 shrink-0 rounded-lg px-3 font-medium text-ink hover:bg-raised lg:h-8"
-                >
-                  Clear
-                </button>
-              </>
-            )}
+          <div className="space-y-1">
+            <CanopyHeatScatter view={view} />
+            <div className="flex min-h-11 items-center justify-between gap-2 text-xs text-muted lg:min-h-8">
+              {selectedCount === 0 ? (
+                "Draw on the plot or pick hexagons on the map to select them."
+              ) : (
+                <>
+                  <span className="text-soft">{selectionText(selectedCount, view.selectedPoints.length / 2)}</span>
+                  <button
+                    type="button"
+                    aria-label="Clear selection"
+                    onClick={() => setSelected([])}
+                    className="h-11 shrink-0 rounded-lg px-3 font-medium text-ink hover:bg-raised lg:h-8"
+                  >
+                    Clear
+                  </button>
+                </>
+              )}
+            </div>
+            <p className="text-pretty text-xs text-muted">
+              Each point is one hexagon, colored as on the map. Neighboring hexagons resemble each other, so this describes a pattern. It
+              does not prove that trees alone cause it.
+            </p>
           </div>
-          <p className="mt-1 text-pretty text-xs text-muted">
-            Each point is one hexagon, colored as on the map. Neighboring hexagons resemble each other, so this describes a pattern. It does
-            not prove that trees alone cause it.
-          </p>
           <DownloadCells count={selectedCount || view.cellCount} isSelection={selectedCount > 0} listCells={listCells} />
         </>
-      ) : (
-        <PanelPlaceholder />
       )}
     </section>
   );
@@ -104,7 +111,7 @@ const COEFFICIENTS = [
 function StatsTable({ view }: { view: ScopeView }) {
   const selectedCount = view.selectedPoints.length / 2;
   return (
-    <table className="mt-3 w-full table-fixed border-y border-line text-right tabular-nums" data-testid="stats">
+    <table className="w-full table-fixed border-y border-line text-right tabular-nums" data-testid="stats">
       <thead className="text-2xs text-muted">
         <tr>
           <th scope="col" className="w-[31%] pt-2 text-left font-normal">Hexagons</th>
