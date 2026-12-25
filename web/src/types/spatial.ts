@@ -55,9 +55,11 @@ export interface Provenance {
 
 /** <city>_metrics.json: one array per field, all in the same cell order. */
 export interface MetricsFile {
-  schema_version: 1;
+  schema_version: 2;
   city_id: string;
   available_metrics: MetricKey[];
+  /** The two split points between low, middle and high thirds, for the bivariate scale. */
+  tercile_breaks: Partial<Record<MetricKey, [number, number]>>;
   provenance: Partial<Record<MetricKey, Provenance>>;
   context_provenance: Record<string, Provenance>;
   columns: { [K in CellIdentityKey]: H3CellMetrics[K][] } & {

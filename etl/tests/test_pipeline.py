@@ -10,12 +10,16 @@ import zipfile
 import geopandas as gpd
 import h3
 import mapbox_vector_tile
+import numpy as np
 import pandas as pd
 import pytest
+import requests
 import shapely
+from rasterio.transform import from_origin
 from pmtiles.reader import MmapSource, Reader, all_tiles
 
 import common
+import imagery
 
 fetch = importlib.import_module("01_fetch_sources")
 build = importlib.import_module("02_build_h3_grid")
@@ -85,9 +89,82 @@ def test_interpolation_is_weighted_by_faces_and_nulls_thin_cells():
         geometry=[square(0), square(1000), square(5000)],
         crs=epsg,
     )
-    result = build.interpolate_tracts(grid, tracts, epsg, min_faces=3)["street_arborization_pct"]
+    result = build.street_arborization(grid, tracts, epsg, min_faces=3)
     assert result[0] == 90.0  # not 50, the unweighted mean of 100% and 0%
     assert pd.isna(result[1])
+
+
+def test_population_is_conserved_when_shared_out_to_cells():
+    epsg = 31983
+    cells = [shapely.box(x, y, x + 500, y + 500) for x in range(0, 2000, 500) for y in (0, 500)]
+    grid = gpd.GeoDataFrame({"h3_index": [str(i) for i in range(8)]}, geometry=cells, crs=epsg)
+    tracts = gpd.GeoDataFrame({"population": [1000.0]}, geometry=[shapely.box(300, 100, 1700, 900)], crs=epsg)
+    density = build.population_density(grid, tracts, gpd.GeoDataFrame(geometry=[shapely.box(0, 0, 2000, 1000)], crs=epsg), epsg)
+    assert (density * 0.25).sum() == pytest.approx(1000)
+
+
+def test_cell_means_skip_water_and_null_cells_that_are_mostly_water():
+    city = CONFIG["cities"][0]
+    transform = from_origin(0, 40, 10, 10)
+    grid = gpd.GeoDataFrame(geometry=[shapely.box(0, 0, 20, 40), shapely.box(20, 0, 40, 40)], crs=city.epsg)
+    land = np.array([[True, True, False, False]] * 3 + [[True, False, True, False]])
+    values = np.where(land, 10.0, 99.0)
+    pixels = build.LandPixels(city, grid, min_land_share=0.2)
+    assert pixels.cell_means(grid, {"v": values}, land, transform)["v"].tolist() == [10.0, pytest.approx(np.nan, nan_ok=True)]
+
+
+def test_priority_needs_heat_people_and_missing_canopy():
+    cells = pd.DataFrame(
+        {
+            "uhi_anomaly_delta_t": [4.0, -2.0, 4.0, 4.0, 2.0, None],
+            "population_density": [1000.0, 1000.0, 0.0, 1000.0, 1000.0, 1000.0],
+            "canopy_cover_pct": [0.0, 0.0, 0.0, 100.0, 50.0, 0.0],
+        }
+    )
+    score = build.priority_score(cells)
+    assert score[:5].tolist() == [100.0, 0.0, 0.0, 0.0, 25.0] and pd.isna(score[5])
+
+
+# --- Satellite composites ---
+
+
+def test_temperature_composite_ignores_which_days_a_pixel_was_seen():
+    """Two scenes 10 degrees apart, each missing one pixel, must not print the gaps on the map."""
+    pattern = np.array([[0.0, 1.0, 2.0, 3.0] * 25])
+    cool, hot = 30 + pattern, 40 + pattern
+    cool[0, 0] = hot[0, 99] = np.nan
+    result = imagery.combine_temperatures(np.stack([cool, hot]), np.ones((1, 100), dtype=bool))
+    assert np.allclose(result - result.mean(), pattern - pattern.mean(), atol=0.05)
+
+
+def test_worldcover_tile_names():
+    assert imagery.worldcover_tiles((-44.42, -2.83, -44.13, -2.46)) == ["S03W045"]
+    assert imagery.worldcover_tiles((-49.4, -25.7, -49.1, -25.3)) == ["S27W051"]
+    assert imagery.worldcover_tiles((-0.5, 2.5, 0.5, 3.5)) == ["N00W003", "N00E000", "N03W003", "N03E000"]
+
+
+# --- OpenStreetMap trees ---
+
+
+class FakeOverpass:
+    def __init__(self, body: dict):
+        self.body = body
+
+    def post(self, *_args, **_kwargs):
+        response = requests.Response()
+        response.status_code, response._content = 200, json.dumps(self.body).encode()
+        return response
+
+
+def test_overpass_trees_are_parsed_and_partial_results_refused():
+    city, sources = CONFIG["cities"][0], CONFIG["sources"]
+    nodes = [{"type": "node", "id": i, "lat": -2.5, "lon": -44.2} for i in (2, 1)]
+    assert fetch.fetch_overpass_trees(FakeOverpass({"elements": nodes}), city, sources)["id"].tolist() == ["n1", "n2"]
+    with pytest.raises(common.SourceUnavailable):
+        fetch.fetch_overpass_trees(FakeOverpass({"elements": nodes, "remark": "Query timed out"}), city, sources)
+
+
+# --- Sample data ---
 
 
 @CITIES
@@ -97,6 +174,14 @@ def test_sample_data_is_deterministic_and_calibrated(city):
     pd.testing.assert_frame_equal(pd.DataFrame(first), pd.DataFrame(second))
     mean = 100 * first["faces_with_trees"].sum() / first["faces_total"].sum()
     assert mean == pytest.approx(city.fixture["street_arborization_mean_pct"], abs=1.5)
+
+
+def test_real_published_metrics_are_reported_as_lost(monkeypatch, tmp_path):
+    city = CONFIG["cities"][0]
+    monkeypatch.setattr(common, "WEB_DATA_DIR", tmp_path)
+    published = {"a": {"is_fixture": False}, "b": {"is_fixture": False}, "c": {"is_fixture": True}, "d": {"is_fixture": False}}
+    common.write_json(city.web_dir / f"{city.id}_metrics.json", {"provenance": published})
+    assert fetch.lost_metrics(city, {"a": {"is_fixture": False}, "b": {"is_fixture": True}}) == ["b", "d"]
 
 
 # --- Exported files ---
@@ -125,7 +210,26 @@ def test_metrics_file_is_consistent(city):
     assert len(set(columns["h3_index"])) == len(columns["h3_index"])
     assert all(h3.get_resolution(c) == r for c, r in zip(columns["h3_index"], columns["resolution"]))
     assert set(data["provenance"]) == set(data["available_metrics"])
-    assert all(v is None or 0 <= v <= 100 for v in columns["street_arborization_pct"])
+    limits = {"street_arborization_pct": (0, 100), "canopy_cover_pct": (0, 100), "impervious_pct": (0, 100)}
+    limits |= {"ndvi_mean": (-1, 1), "lst_celsius": (15, 70), "priority_planting_score": (0, 100)}
+    for metric, (low, high) in limits.items():
+        assert all(v is None or low <= v <= high for v in columns.get(metric, []))
+
+
+@CITIES
+def test_every_tree_is_in_the_last_zoom_and_in_the_counts(city):
+    path = city.web_dir / f"{city.id}_trees.pmtiles"
+    if not path.exists():
+        pytest.skip("no mapped trees")
+    drawn = 0
+    with path.open("rb") as handle:
+        for (zoom, _, _), body in all_tiles(MmapSource(handle)):
+            if zoom == export.TREES_ZOOMS[1]:
+                drawn += len(mapbox_vector_tile.decode(gzip.decompress(body))["trees"]["features"])
+    columns = json.loads((city.web_dir / f"{city.id}_metrics.json").read_text(encoding="utf-8"))["columns"]
+    for level in CONFIG["grid"]:
+        rows = zip(columns["tree_count_osm"], columns["resolution"])
+        assert sum(count for count, r in rows if r == level["resolution"]) == drawn
 
 
 @CITIES
