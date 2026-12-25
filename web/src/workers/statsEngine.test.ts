@@ -80,6 +80,28 @@ describe("StatsEngine", () => {
     expect(engine.query(everywhere).classStarts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3]);
   });
 
+  it("counts every cell in scope on the legend of the colored layer", () => {
+    const histogram = (colorBy: ScopeQuery["colorBy"], resolution: 8 | 9 = 9) => engine.query({ ...everywhere, colorBy, resolution }).histogram;
+    const filled = (counts: readonly number[]) => Object.fromEntries(counts.flatMap((count, bin) => (count > 0 ? [[bin, count]] : [])));
+
+    // 25 steps of 4 points each, and of 0.48 degrees from -6. The cell without canopy still has a temperature.
+    const canopy = histogram("canopy")!;
+    expect(canopy.layerId).toBe("canopy");
+    expect(canopy.counts).toHaveLength(25);
+    expect(filled(canopy.counts)).toEqual({ 2: 1, 12: 1, 22: 1 });
+    expect(filled(histogram("heat")!.counts)).toEqual({ 4: 1, 14: 1, 16: 1, 22: 1 });
+    expect(histogram("bivariate")!.counts).toEqual([0, 0, 1, 0, 0, 0, 1, 1, 0]);
+    expect(histogram(null)).toBeNull();
+  });
+
+  it("leaves the many hexagons with a priority of 0 out of its histogram", () => {
+    const scored = new StatsEngine();
+    scored.load([0, 0, 1, 100].map((score, i) => ({ ...cells[i]!, resolution: 9, priority_planting_score: score })), {});
+    const { counts } = scored.query({ ...everywhere, colorBy: "priority" }).histogram!;
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(2);
+    expect([counts[2], counts[24]]).toEqual([1, 1]);
+  });
+
   it("reports the selected cells apart", () => {
     const view = engine.query({ ...everywhere, selectedIds: new Set([cells[2]!.h3_index, "elsewhere"]) });
     expect([...view.selectedPoints]).toEqual([90, -4]);

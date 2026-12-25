@@ -9,7 +9,7 @@ export function CitySwitcher({ className = "" }: { className?: string }) {
   if (!city || !cities) return <h1 className={className}>Arbor Dashboard</h1>;
   if (cities.length === 1) return <h1 className={className}>{city.name}</h1>;
   return (
-    <div className="relative flex items-center">
+    <div className="relative flex w-fit max-w-full items-center">
       <h1 className="sr-only">{city.name}</h1>
       <select
         aria-label="City"

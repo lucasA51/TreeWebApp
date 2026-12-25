@@ -1,5 +1,5 @@
 import { cellToLatLng, latLngToCell } from "h3-js";
-import { HEX_LAYERS, type HexLayerId, type TercileBreaks } from "@/components/map/layers";
+import { HEX_LAYERS, type HexLayer, type HexLayerId, type TercileBreaks } from "@/components/map/layers";
 import { type Correlation, correlate } from "@/lib/stats";
 import type { Bounds, H3CellRecord } from "@/types/spatial";
 
@@ -23,12 +23,20 @@ export const NO_CLASS = 9;
 export const SUMMARY_METRICS = [X_METRIC, Y_METRIC, "priority_planting_score"] as const;
 export type Averages = Record<(typeof SUMMARY_METRICS)[number], number | null>;
 
+/** How many cells fall in each of a layer's `binColors`. */
+export interface Histogram {
+  layerId: HexLayerId;
+  counts: readonly number[];
+}
+
 export interface ScopeView {
   /** All cells in scope, with or without values. */
   cellCount: number;
   /** Each over the cells that have a value. */
   averages: Averages;
   colorBy: HexLayerId | null;
+  /** All cells in scope, over the legend of the layer in `colorBy`. */
+  histogram: Histogram | null;
   /** The cells in scope that have both x and y, sorted by color class. */
   ids: string[];
   /** Where each class starts in `ids`, from 0 to `NO_CLASS`, and then where the last one ends. */
@@ -82,6 +90,15 @@ function average(cells: LocatedCell[], metric: (typeof SUMMARY_METRICS)[number])
   return count === 0 ? null : sum / count;
 }
 
+function countBins(cells: LocatedCell[], { id: layerId, binColors, binOf }: HexLayer, breaks: TercileBreaks): Histogram {
+  const counts = new Array<number>(binColors.length).fill(0);
+  for (const { cell } of cells) {
+    const bin = binOf(cell, breaks);
+    if (bin !== null) counts[bin]!++;
+  }
+  return { layerId, counts };
+}
+
 /** Runs in stats.worker.ts. Kept apart from it so that tests can run it without a worker. */
 export class StatsEngine {
   private cells: LocatedCell[] = [];
@@ -128,6 +145,7 @@ export class StatsEngine {
       cellCount: cells.length,
       averages: Object.fromEntries(SUMMARY_METRICS.map((metric) => [metric, average(cells, metric)])) as Averages,
       colorBy: query.colorBy,
+      histogram: layer ? countBins(cells, layer, this.breaks) : null,
       ids: points.map(({ id }) => id),
       classStarts,
       points: all.points,
