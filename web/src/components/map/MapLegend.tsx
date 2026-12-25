@@ -1,23 +1,47 @@
-import { BIVARIATE, cssColor, cssGradient, LAND, type Ramp } from "@/components/map/colorScale";
-import type { HexLayer } from "@/components/map/layers";
-import type { CityData } from "@/lib/data";
+import { ArrowRight, ArrowUp } from "lucide-react";
+import { BIVARIATE, cssColor, cssGradient, LAND, type Ramp, rampPosition } from "@/components/map/colorScale";
+import { type HexLayer, signed, type TercileBreaks } from "@/components/map/layers";
+import { selectHoveredCell, useMapStore } from "@/store/useMapStore";
 import type { Provenance } from "@/types/spatial";
 
-/** The colors as the map paints them: at the layer's opacity, over dark land. */
-export function LayerLegend({ layer, metrics, opacity }: { layer: HexLayer; metrics: CityData["metrics"]; opacity: number }) {
+interface LegendProps {
+  layer: HexLayer;
+  opacity: number;
+}
+
+/** What the colors of a layer mean, with a mark on the color of the hovered or tapped hexagon. */
+export function LayerLegend({ layer }: { layer: HexLayer }) {
+  const { opacity } = useMapStore((state) => state.layers[layer.id]);
   return layer.legend === "bivariate" ? (
-    <BivariateLegend metrics={metrics} opacity={opacity} />
+    <BivariateLegend layer={layer} opacity={opacity} />
   ) : (
-    <RampLegend ramp={layer.legend} opacity={opacity} />
+    <RampLegend layer={layer} opacity={opacity} ramp={layer.legend} />
   );
 }
 
-function RampLegend({ ramp, opacity }: { ramp: Ramp; opacity: number }) {
+/** A color or gradient as the map paints it: at the layer's opacity, over dark land. */
+export function Swatch({ background, opacity, className }: { background: string; opacity: number; className: string }) {
+  return (
+    <span aria-hidden className={`block ${className}`} style={{ background: LAND }}>
+      <span className="block h-full" style={{ background, opacity }} />
+    </span>
+  );
+}
+
+function RampLegend({ layer, ramp, opacity }: LegendProps & { ramp: Ramp }) {
   const [start, middle, end] = ramp.ticks;
+  const hovered = useMapStore((state) => selectHoveredCell(state)?.[layer.metrics[0]!] ?? null);
   return (
     <div>
-      <div className="h-2" style={{ background: LAND }}>
-        <div className="h-full" style={{ background: cssGradient(ramp), opacity }} />
+      <div className="relative">
+        <Swatch background={cssGradient(ramp)} opacity={opacity} className="h-2" />
+        {hovered !== null && (
+          <span
+            aria-hidden
+            className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-ink ring-2 ring-surface"
+            style={{ left: `${100 * rampPosition(ramp, hovered)}%` }}
+          />
+        )}
       </div>
       <div className="mt-1 grid grid-cols-[1fr_auto_1fr] whitespace-nowrap text-2xs tabular-nums text-muted">
         <span>{start}</span>
@@ -28,38 +52,68 @@ function RampLegend({ ramp, opacity }: { ramp: Ramp; opacity: number }) {
   );
 }
 
-function BivariateLegend({ metrics, opacity }: { metrics: CityData["metrics"]; opacity: number }) {
-  const { canopy_cover_pct: canopy, uhi_anomaly_delta_t: heat } = metrics.tercile_breaks;
-  if (!canopy || !heat) return null;
-  const degrees = (value: number) => `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(1)}°`;
-  const heatRows = [`< ${degrees(heat[0])}`, "middle", `> ${degrees(heat[1])}`];
+/** The classes worth a name, as 3 x heat third + canopy third. */
+const CORNERS = [
+  { cls: 6, label: "Hot, bare" },
+  { cls: 2, label: "Cool, leafy" },
+  { cls: 8, label: "Hot, leafy" },
+] as const;
+
+const NO_BREAKS: TercileBreaks = {};
+
+function BivariateLegend({ layer, opacity }: LegendProps) {
+  // While a city loads, the matrix stands at its full size without the limits.
+  const breaks = useMapStore((state) => state.cityData?.metrics.tercile_breaks ?? NO_BREAKS);
+  const { canopy_cover_pct: canopy, uhi_anomaly_delta_t: heat } = breaks;
+  const hovered = useMapStore((state) => {
+    const cell = selectHoveredCell(state);
+    return cell ? layer.classOf(cell, breaks) : null;
+  });
+  const counts = useMapStore(({ classCounts }) => (classCounts?.layerId === layer.id ? classCounts.counts : null));
+  const total = counts?.reduce((sum, count) => sum + count, 0) ?? 0;
 
   return (
-    <div className="flex gap-3 text-2xs text-muted">
-      <div>
-        <div className="grid grid-cols-[auto_repeat(3,1.5rem)] items-center gap-0.5 tabular-nums">
-          {[2, 1, 0].map((row) => [
-            <span key={`label-${row}`} className="whitespace-nowrap pr-1 text-right">
-              {heatRows[row]}
-            </span>,
-            ...BIVARIATE[row]!.map((color, column) => (
-              <span key={`${row}-${column}`} className="size-6" style={{ background: LAND }}>
-                <span className="block h-full" style={{ background: cssColor(color), opacity }} />
-              </span>
-            )),
-          ])}
-          <span />
-          <span className="col-span-3 flex justify-between whitespace-nowrap">
-            <span>{`<${canopy[0].toFixed(0)}%`}</span>
-            <span>{`>${canopy[1].toFixed(0)}%`}</span>
-          </span>
+    <div className="flex items-start gap-3 text-2xs text-muted">
+      <div className="grid grid-cols-[auto_auto] gap-x-1.5 gap-y-1 leading-none tabular-nums">
+        {/* Each limit stands on the line between the two classes that it separates. */}
+        <div className="grid grid-rows-[repeat(3,1.375rem)] gap-px text-right *:translate-y-1/2 *:self-end">
+          <span>{heat && `${signed(heat[1], 1)}°`}</span>
+          <span>{heat && `${signed(heat[0], 1)}°`}</span>
+        </div>
+        <div className="grid grid-cols-[repeat(3,2rem)] grid-rows-[repeat(3,1.375rem)] gap-px" style={{ background: LAND }}>
+          {[6, 7, 8, 3, 4, 5, 0, 1, 2].map((cls) => (
+            <Swatch
+              key={cls}
+              background={cssColor(BIVARIATE[cls]!)}
+              opacity={opacity}
+              className={hovered === cls ? "z-10 outline-2 outline-ink" : ""}
+            />
+          ))}
+        </div>
+        <div className="col-start-2 grid grid-cols-[repeat(3,2rem)] gap-px *:translate-x-1/2 *:justify-self-end">
+          <span>{canopy && `${canopy[0].toFixed(0)}%`}</span>
+          <span>{canopy && `${canopy[1].toFixed(0)}%`}</span>
         </div>
       </div>
-      <ul className="space-y-1 self-center">
-        <li>Up: hotter ground</li>
-        <li>Right: more canopy</li>
-        <li className="text-ink">Magenta: hot and bare</li>
-      </ul>
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1">
+          <ArrowUp aria-hidden className="size-3 shrink-0" />
+          <span className="sr-only">Up:</span> hotter ground
+        </p>
+        <p className="flex items-center gap-1">
+          <ArrowRight aria-hidden className="size-3 shrink-0" />
+          <span className="sr-only">Right:</span> more canopy
+        </p>
+        <ul title="Share of the hexagons that the statistics cover" className="mt-1.5 space-y-0.5 text-soft">
+          {CORNERS.map(({ cls, label }) => (
+            <li key={cls} className="flex items-center gap-1.5">
+              <Swatch background={cssColor(BIVARIATE[cls]!)} opacity={opacity} className="size-2 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {counts && total > 0 && <span className="tabular-nums text-ink">{Math.round((100 * counts[cls]!) / total)}%</span>}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

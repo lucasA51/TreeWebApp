@@ -17,49 +17,52 @@ const COLUMNS: readonly { key: keyof ClimateValues; label: string; unit: string;
 
 function buildOption({ climatology, monthly }: ClimateSeries): ChartOption {
   const months = climatology.map(({ month }) => monthName(month, "short"));
-  // One color per month: a tint behind the rainy ones.
-  const seasons = climatology.map(({ is_rainy }) => (is_rainy ? "rgba(80,166,230,0.12)" : "transparent"));
-  const monthAxis = {
-    ...AXIS_STYLE,
-    type: "category" as const,
-    data: months,
-    splitLine: { show: false },
-    splitArea: { show: true, interval: 0, areaStyle: { color: seasons } },
-  };
+  const monthAxis = { ...AXIS_STYLE, type: "category" as const, data: months, splitLine: { show: false } };
   const valueAxis = {
     ...AXIS_STYLE,
     type: "value" as const,
     splitNumber: 3,
     nameTextStyle: { ...AXIS_STYLE.nameTextStyle, align: "left" as const, padding: [0, 0, 0, -30] },
   };
-  const line = (id: string, key: keyof ClimateValues, name: string, color: string, position: "top" | "bottom") => ({
+  const line = (id: string, key: keyof ClimateValues, name: string, color: string, labelShift: number) => ({
     id,
     type: "line" as const,
     data: climatology.map((values) => values[key]),
-    symbol: "circle",
-    symbolSize: 5,
+    symbol: "none",
     itemStyle: { color },
     lineStyle: { color, width: 2 },
-    // The name sits by the line's middle, in ink: the line beside it carries the color.
-    label: {
-      show: true,
-      position,
-      color: COLORS.ink,
-      fontSize: 11,
-      formatter: ({ dataIndex }: { dataIndex: number }) => (dataIndex === 6 ? name : ""),
-    },
+    // The name stands at the end of its line, so the chart needs no legend.
+    endLabel: { show: true, formatter: name, color: COLORS.soft, fontSize: 11, offset: [2, labelShift] },
+  });
+  /** Two unseen lines, the second stacked on the first, with the band between them filled. */
+  const bandEdge = (id: string, data: number[], fill = "transparent") => ({
+    id,
+    type: "line" as const,
+    silent: true,
+    stack: "humidity",
+    stackStrategy: "all" as const, // the band also goes down, where dry air feels cooler
+    data,
+    symbol: "none",
+    lineStyle: { opacity: 0 },
+    areaStyle: { color: fill },
   });
 
   return {
     animation: false,
     textStyle: CHART_TEXT,
     grid: [
-      { left: 30, right: 8, top: 24, height: 104 },
-      { left: 30, right: 8, top: 162, height: 72 },
+      { left: 30, right: 62, top: 24, height: 112 },
+      { left: 30, right: 62, top: 174, height: 76 },
     ],
     xAxis: [
       { ...monthAxis, gridIndex: 0, axisLabel: { show: false } },
-      { ...monthAxis, gridIndex: 1, axisLabel: { ...AXIS_STYLE.axisLabel, interval: 0, formatter: (name: string) => name[0]! } },
+      {
+        ...monthAxis,
+        gridIndex: 1,
+        axisLabel: { ...AXIS_STYLE.axisLabel, interval: 0, formatter: (name: string) => name[0]! },
+        // One color per month: a tint behind the rainy ones.
+        splitArea: { show: true, interval: 0, areaStyle: { color: climatology.map(({ is_rainy }) => (is_rainy ? COLORS.rainySeason : "transparent")) } },
+      },
     ],
     yAxis: [
       { ...valueAxis, gridIndex: 0, scale: true, name: "Daily high in the shade (°C)" },
@@ -83,8 +86,10 @@ function buildOption({ climatology, monthly }: ClimateSeries): ChartOption {
       },
     },
     series: [
-      line("feels-like", "heat_index_max_c", "Feels like", COLORS.warm, "bottom"),
-      line("air", "temperature_max_c", "Air temperature", COLORS.muted, "bottom"),
+      bandEdge("air-edge", climatology.map(({ temperature_max_c }) => temperature_max_c)),
+      bandEdge("humidity-band", climatology.map((values) => values.heat_index_max_c - values.temperature_max_c), COLORS.band),
+      line("feels-like", "heat_index_max_c", "Feels like", COLORS.warm, -4),
+      line("air", "temperature_max_c", "Air", COLORS.soft, 4),
       {
         id: "rain",
         type: "bar",
@@ -98,10 +103,14 @@ function buildOption({ climatology, monthly }: ClimateSeries): ChartOption {
   };
 }
 
-/** The average of one value over the rainy or the dry months. */
-function seasonMean(climate: ClimateSeries, key: keyof ClimateValues, rainy: boolean): number {
-  const values = climate.climatology.filter(({ is_rainy }) => is_rainy === rainy).map((month) => month[key]);
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
+/** The average daily high over the rainy or the dry months, in the air and as it feels. */
+function seasonHighs({ climatology }: ClimateSeries, rainy: boolean) {
+  const months = climatology.filter(({ is_rainy }) => is_rainy === rainy);
+  const mean = (key: keyof ClimateValues) => (months.reduce((sum, month) => sum + month[key], 0) / months.length).toFixed(1);
+  const [air, feels] = [mean("temperature_max_c"), mean("heat_index_max_c")];
+  // From the rounded values, so that the three numbers agree.
+  const change = Number(feels) - Number(air);
+  return { air, feels, effect: `${Math.abs(change).toFixed(1)}\u00a0°C ${change < 0 ? "cooler" : "hotter"}` };
 }
 
 export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
@@ -111,18 +120,20 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
   useEffect(() => chart?.setOption(option), [chart, option]);
 
   const { source, url, capture_date, spatial_resolution, note } = climate.provenance;
-  const season = (key: keyof ClimateValues) => [seasonMean(climate, key, false), seasonMean(climate, key, true)].map((v) => v.toFixed(1));
-  const [dryAir, rainyAir] = season("temperature_max_c");
-  const [dryFeels, rainyFeels] = season("heat_index_max_c");
+  const dry = seasonHighs(climate, false);
+  const rainy = seasonHighs(climate, true);
 
   return (
     <section aria-label="Seasonal climate" className="px-4 py-3">
-      <h2 className="text-sm font-semibold text-ink">Climate through the year</h2>
-      <p className="mt-0.5 text-xs text-muted">
-        Dry-season afternoons reach {dryAir}&nbsp;°C and feel like {dryFeels}&nbsp;°C. Rainy-season ones reach {rainyAir}&nbsp;°C but feel like{" "}
-        {rainyFeels}&nbsp;°C.
+      <h2 className="text-xs font-medium text-muted">Climate through the year</h2>
+      <p className="mt-1 text-pretty font-serif text-finding text-ink">
+        Humidity makes afternoons feel {dry.effect} in the dry season and {rainy.effect} in the rainy one.
       </p>
-      <div ref={elementRef} role="img" aria-label="Monthly daily high, feels-like high and rainfall. The table below has the values." className="mt-2 h-64 w-full" />
+      <p className="mt-1 text-pretty text-xs text-muted">
+        Dry-season highs average {dry.air}&nbsp;°C and feel like {dry.feels}&nbsp;°C. Rainy-season highs average {rainy.air}&nbsp;°C and feel like{" "}
+        {rainy.feels}&nbsp;°C.
+      </p>
+      <div ref={elementRef} role="img" aria-label="Monthly daily high, feels-like high and rainfall. The table below has the values." className="mt-3 h-68 w-full" />
       <p className="flex items-center gap-1.5 text-xs text-muted">
         <span aria-hidden className="size-2.5 rounded-sm bg-rain/35" />
         Rainy season: months with more than a twelfth of the year&apos;s rain

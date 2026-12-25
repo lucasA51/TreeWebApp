@@ -4,6 +4,8 @@ import {
   type BrushComponentOption,
   GridComponent,
   type GridComponentOption,
+  MarkLineComponent,
+  type MarkLineComponentOption,
   ToolboxComponent,
   type ToolboxComponentOption,
   TooltipComponent,
@@ -13,7 +15,7 @@ import { type ComposeOption, type ECharts, init, use as register } from "echarts
 import { CanvasRenderer } from "echarts/renderers";
 import { type RefObject, useEffect, useState } from "react";
 
-register([BarChart, LineChart, ScatterChart, BrushComponent, GridComponent, ToolboxComponent, TooltipComponent, CanvasRenderer]);
+register([BarChart, LineChart, ScatterChart, BrushComponent, GridComponent, MarkLineComponent, ToolboxComponent, TooltipComponent, CanvasRenderer]);
 
 export type ChartOption = ComposeOption<
   | BarSeriesOption
@@ -21,6 +23,7 @@ export type ChartOption = ComposeOption<
   | ScatterSeriesOption
   | BrushComponentOption
   | GridComponentOption
+  | MarkLineComponentOption
   | ToolboxComponentOption
   | TooltipComponentOption
 >;
@@ -32,11 +35,14 @@ export const COLORS = {
   panel: "#13181d",
   edge: "rgba(255,255,255,0.15)",
   grid: "rgba(255,255,255,0.07)",
+  reference: "rgba(255,255,255,0.34)",
   ink: "#f2f5f7",
+  soft: "#c6ced5",
   muted: "#94a2ad",
-  points: "#9085e9",
   warm: "#e5812a",
   rain: "#50a6e6",
+  rainySeason: "rgba(80,166,230,0.12)",
+  band: "rgba(255,255,255,0.08)",
 } as const;
 
 export const CHART_TEXT = { fontFamily: "Inter, system-ui, sans-serif" } as const;
@@ -47,8 +53,10 @@ export const signedTick = (value: number) => (value > 0 ? `+${value}` : String(v
 export const TOOLTIP_STYLE = {
   backgroundColor: COLORS.panel,
   borderColor: COLORS.edge,
-  padding: [8, 12],
-  textStyle: { color: COLORS.ink, fontSize: 12 },
+  borderRadius: 8,
+  padding: [10, 12],
+  textStyle: { color: COLORS.ink, fontSize: 12, lineHeight: 18 },
+  extraCssText: "box-shadow: var(--shadow-float)",
   confine: true,
   transitionDuration: 0,
 } satisfies TooltipComponentOption;
@@ -87,7 +95,7 @@ export function useChart(ref: RefObject<HTMLDivElement | null>): ECharts | null 
 export function tooltipContent(title: string, rows: readonly (readonly [label: string, value: string])[]): HTMLElement {
   const root = document.createElement("div");
   const heading = root.appendChild(document.createElement("p"));
-  heading.className = "font-medium text-ink";
+  heading.className = "mb-1 font-medium text-ink";
   heading.textContent = title;
   for (const [label, value] of rows) {
     const row = root.appendChild(document.createElement("p"));
