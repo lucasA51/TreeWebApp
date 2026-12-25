@@ -14,7 +14,7 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-`npm run build` writes the static site to `web/out`, and `npm run preview` serves it. The host must support HTTP Range requests. To keep the data on another origin, such as an R2 bucket, build with `NEXT_PUBLIC_DATA_BASE_URL=https://…`; that origin must allow CORS and the `Range` header, and expose `ETag` and `Content-Range`.
+`npm run build` writes the static site to `web/out`, and `npm run preview` serves it. The build downloads the two fonts from Google Fonts, so it needs a connection; the site then serves them itself. The host must support HTTP Range requests. To keep the data on another origin, such as an R2 bucket, build with `NEXT_PUBLIC_DATA_BASE_URL=https://…`; that origin must allow CORS and the `Range` header, and expose `ETag` and `Content-Range`.
 
 ### Offline use
 

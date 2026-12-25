@@ -15,8 +15,8 @@ export function CitySwitcher({ className = "" }: { className?: string }) {
         aria-label="City"
         value={city.id}
         onChange={(event) => setCity(event.target.value)}
-        // As wide as the chosen name, where the browser can. 16px on phones, or Safari zooms the page.
-        className={`cursor-pointer appearance-none bg-transparent pr-6 text-base [field-sizing:content] lg:text-sm ${className}`}
+        // As wide as the chosen name, where the browser can. At least 16px on phones, or Safari zooms the page.
+        className={`cursor-pointer appearance-none bg-transparent pr-6 text-base [field-sizing:content] ${className}`}
       >
         {cities.map(({ id, name }) => (
           <option key={id} value={id} className="bg-panel text-ink">

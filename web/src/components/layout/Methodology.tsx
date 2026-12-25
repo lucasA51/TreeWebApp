@@ -14,7 +14,7 @@ import type { ClimateSeries, H3CellRecord } from "@/types/spatial";
 export function MethodologyButton() {
   return (
     <Dialog.Root>
-      <Dialog.Trigger className="flex h-11 w-full shrink-0 items-center gap-2 border-t border-line px-3 text-sm text-ink hover:bg-line/40">
+      <Dialog.Trigger className="flex h-11 w-full shrink-0 items-center gap-2 border-t border-line px-3 text-sm text-ink hover:bg-raised lg:text-ui">
         <BookOpen aria-hidden className="size-4 text-muted" />
         Methodology and data sources
       </Dialog.Trigger>
@@ -26,7 +26,7 @@ export function MethodologyButton() {
         >
           <div className="flex shrink-0 items-center border-b border-line py-1 pl-4 pr-1">
             <Dialog.Title className="flex-1 text-base font-semibold text-ink">Methodology and data sources</Dialog.Title>
-            <Dialog.Close aria-label="Close" className="grid size-11 place-items-center rounded-lg text-muted hover:text-ink">
+            <Dialog.Close aria-label="Close" className="grid size-11 place-items-center rounded-lg text-muted hover:bg-raised hover:text-ink">
               <X aria-hidden className="size-5" />
             </Dialog.Close>
           </div>
@@ -35,7 +35,7 @@ export function MethodologyButton() {
           </div>
           {/* The one at the top is out of a thumb's reach on a phone. */}
           <div className="shrink-0 border-t border-line p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
-            <Dialog.Close className="h-11 w-full rounded-lg bg-accent/35 text-sm font-medium text-ink">Close</Dialog.Close>
+            <Dialog.Close className="h-11 w-full rounded-lg bg-raised text-sm font-medium text-ink">Close</Dialog.Close>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -141,9 +141,9 @@ function TemperatureExample({ cityName, cityData, climate }: { cityName: string;
   if (builtUp.length === 0 || !climate) return null;
   return (
     <p>
-      In {cityName}, the ground in mostly built-up hexagons averaged <strong>{mean(builtUp).toFixed(0)} °C</strong> when the
+      In {cityName}, the ground in mostly built-up hexagons averaged <strong>{mean(builtUp).toFixed(0)}&nbsp;°C</strong> when the
       satellite passed, in the middle of the morning. The air’s daily high, reached in the afternoon, averages{" "}
-      <strong>{mean(climate.climatology.map((month) => month.temperature_max_c)).toFixed(0)} °C</strong> over the year.
+      <strong>{mean(climate.climatology.map((month) => month.temperature_max_c)).toFixed(0)}&nbsp;°C</strong> over the year.
     </p>
   );
 }

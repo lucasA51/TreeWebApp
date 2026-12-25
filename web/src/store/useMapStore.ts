@@ -74,14 +74,14 @@ const NO_CITY = {
   selectedIds: new Set<string>(),
   error: null,
 } satisfies Partial<MapState>;
-const hidden: LayerSettings = { visible: false, opacity: 0.8 };
+const hidden: LayerSettings = { visible: false, opacity: 0.9 };
 
 export const useMapStore = create<MapState>()((set) => ({
   ...NO_CITY,
   cityIndex: null,
   activeCityId: null,
   layers: {
-    arborization: { visible: true, opacity: 0.8 },
+    arborization: { visible: true, opacity: 0.9 },
     canopy: hidden,
     heat: hidden,
     bivariate: hidden,

@@ -8,6 +8,9 @@ export interface Ramp {
   ticks: readonly [string, string, string];
 }
 
+/** The basemap's land. It shows through the hexagons, so the legends are painted over it too. */
+export const LAND = "#1b2127";
+
 const hex = (code: string): Rgb => [1, 3, 5].map((i) => parseInt(code.slice(i, i + 2), 16)) as unknown as Rgb;
 
 /** Viridis: perceptually uniform and colorblind-safe. */

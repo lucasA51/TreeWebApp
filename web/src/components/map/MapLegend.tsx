@@ -1,18 +1,25 @@
-import { BIVARIATE, cssColor, cssGradient, type Ramp } from "@/components/map/colorScale";
+import { BIVARIATE, cssColor, cssGradient, LAND, type Ramp } from "@/components/map/colorScale";
 import type { HexLayer } from "@/components/map/layers";
 import type { CityData } from "@/lib/data";
 import type { Provenance } from "@/types/spatial";
 
-export function LayerLegend({ layer, metrics }: { layer: HexLayer; metrics: CityData["metrics"] }) {
-  return layer.legend === "bivariate" ? <BivariateLegend metrics={metrics} /> : <RampLegend ramp={layer.legend} />;
+/** The colors as the map paints them: at the layer's opacity, over dark land. */
+export function LayerLegend({ layer, metrics, opacity }: { layer: HexLayer; metrics: CityData["metrics"]; opacity: number }) {
+  return layer.legend === "bivariate" ? (
+    <BivariateLegend metrics={metrics} opacity={opacity} />
+  ) : (
+    <RampLegend ramp={layer.legend} opacity={opacity} />
+  );
 }
 
-function RampLegend({ ramp }: { ramp: Ramp }) {
+function RampLegend({ ramp, opacity }: { ramp: Ramp; opacity: number }) {
   const [start, middle, end] = ramp.ticks;
   return (
     <div>
-      <div className="h-2.5 rounded-sm" style={{ background: cssGradient(ramp) }} />
-      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] whitespace-nowrap text-xs tabular-nums text-muted">
+      <div className="h-2" style={{ background: LAND }}>
+        <div className="h-full" style={{ background: cssGradient(ramp), opacity }} />
+      </div>
+      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] whitespace-nowrap text-2xs tabular-nums text-muted">
         <span>{start}</span>
         <span className="text-center">{middle}</span>
         <span className="text-right">{end}</span>
@@ -21,14 +28,14 @@ function RampLegend({ ramp }: { ramp: Ramp }) {
   );
 }
 
-function BivariateLegend({ metrics }: { metrics: CityData["metrics"] }) {
+function BivariateLegend({ metrics, opacity }: { metrics: CityData["metrics"]; opacity: number }) {
   const { canopy_cover_pct: canopy, uhi_anomaly_delta_t: heat } = metrics.tercile_breaks;
   if (!canopy || !heat) return null;
   const degrees = (value: number) => `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(1)}°`;
   const heatRows = [`< ${degrees(heat[0])}`, "middle", `> ${degrees(heat[1])}`];
 
   return (
-    <div className="flex gap-3 text-xs text-muted">
+    <div className="flex gap-3 text-2xs text-muted">
       <div>
         <div className="grid grid-cols-[auto_repeat(3,1.5rem)] items-center gap-0.5 tabular-nums">
           {[2, 1, 0].map((row) => [
@@ -36,7 +43,9 @@ function BivariateLegend({ metrics }: { metrics: CityData["metrics"] }) {
               {heatRows[row]}
             </span>,
             ...BIVARIATE[row]!.map((color, column) => (
-              <span key={`${row}-${column}`} className="size-6 rounded-sm" style={{ background: cssColor(color) }} />
+              <span key={`${row}-${column}`} className="size-6" style={{ background: LAND }}>
+                <span className="block h-full" style={{ background: cssColor(color), opacity }} />
+              </span>
             )),
           ])}
           <span />
@@ -69,7 +78,7 @@ export function ProvenanceBadges({ provenance, withNotes = false }: { provenance
         <li key={source}>
           <p>
             {url ? (
-              <a href={url} target="_blank" rel="noreferrer" className="text-ink underline decoration-line underline-offset-2">
+              <a href={url} target="_blank" rel="noreferrer" className="text-ink underline decoration-edge underline-offset-2">
                 {source}
               </a>
             ) : (
@@ -78,7 +87,7 @@ export function ProvenanceBadges({ provenance, withNotes = false }: { provenance
           </p>
           <p className="mt-1 flex flex-wrap gap-1">
             {[capture_date && month(capture_date), spatial_resolution].filter(Boolean).map((text) => (
-              <span key={text} className="rounded border border-line px-1.5 py-0.5">
+              <span key={text} className="rounded bg-raised px-1.5 py-0.5 text-2xs text-soft">
                 {text}
               </span>
             ))}

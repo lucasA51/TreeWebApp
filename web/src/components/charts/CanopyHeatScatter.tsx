@@ -3,7 +3,7 @@
 import type { ECharts } from "echarts/core";
 import { BoxSelect, Lasso } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AXIS_STYLE, CHART_TEXT, type ChartOption, COLORS, TOOLTIP_STYLE, tooltipContent, useChart } from "@/components/charts/echarts";
+import { AXIS_STYLE, CHART_TEXT, type ChartOption, COLORS, signedTick, TOOLTIP_STYLE, tooltipContent, useChart } from "@/components/charts/echarts";
 import { METRIC_TEXT } from "@/components/map/layers";
 import { type BrushArea, type Point, pointsInArea } from "@/lib/geometry";
 import { useMapStore } from "@/store/useMapStore";
@@ -36,7 +36,13 @@ const BASE_OPTION: ChartOption = {
   textStyle: CHART_TEXT,
   grid: { left: 28, right: 12, top: 28, bottom: 38 },
   xAxis: { ...AXIS_STYLE, type: "value", min: 0, max: 100, name: AXIS_NAMES.x, nameLocation: "middle", nameGap: 24, splitLine: { show: false } },
-  yAxis: { ...AXIS_STYLE, type: "value", name: AXIS_NAMES.y, nameTextStyle: { ...AXIS_STYLE.nameTextStyle, align: "left", padding: [0, 0, 0, -28] } },
+  yAxis: {
+    ...AXIS_STYLE,
+    type: "value",
+    axisLabel: { ...AXIS_STYLE.axisLabel, formatter: signedTick },
+    name: AXIS_NAMES.y,
+    nameTextStyle: { ...AXIS_STYLE.nameTextStyle, align: "left", padding: [0, 0, 0, -28] },
+  },
   tooltip: TOOLTIP_STYLE,
   // The areas only report where they were drawn: `selectedIds` in the store decides what is selected.
   brush: { seriesIndex: [], brushStyle: { borderWidth: 1, color: "rgba(242,245,247,0.12)", borderColor: COLORS.ink } },
@@ -44,7 +50,7 @@ const BASE_OPTION: ChartOption = {
   toolbox: { show: false },
   series: [
     { id: "cells", type: "scatter", dimensions: ["x", "y"], itemStyle: { color: COLORS.points }, large: true, largeThreshold: 1000 },
-    { id: "trend", type: "line", silent: true, symbol: "none", lineStyle: { color: COLORS.warm, width: 2.5 } },
+    { id: "trend", type: "line", silent: true, symbol: "none", lineStyle: { color: COLORS.ink, width: 2.5 } },
     { id: "selected", type: "scatter", silent: true, dimensions: ["x", "y"], itemStyle: { color: COLORS.ink }, large: true, largeThreshold: 1000 },
     { id: "hovered", type: "scatter", silent: true, symbolSize: 14, itemStyle: { color: "transparent", borderColor: COLORS.ink, borderWidth: 2 } },
   ],
@@ -145,7 +151,7 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
             type="button"
             aria-pressed={tool === id}
             onClick={() => setTool(tool === id ? null : id)}
-            className="flex h-11 items-center gap-1.5 rounded-lg border border-line px-2.5 text-ink aria-pressed:border-accent aria-pressed:bg-accent/25 lg:h-9"
+            className="flex h-11 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-ink hover:bg-raised aria-pressed:border-ink aria-pressed:bg-raised lg:h-9"
           >
             <Icon aria-hidden className="size-3.5" />
             {label}

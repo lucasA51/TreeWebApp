@@ -82,7 +82,7 @@ export const METRIC_TEXT: Partial<Record<MetricKey, { label: string; format: (va
   street_arborization_pct: { label: "Block faces with trees", format: (v) => `${v.toFixed(0)}%` },
   canopy_cover_pct: { label: "Canopy cover", format: (v) => `${v.toFixed(0)}%` },
   ndvi_mean: { label: "Mean NDVI", format: (v) => v.toFixed(2).replace("-", "−") },
-  uhi_anomaly_delta_t: { label: "Versus city mean", format: (v) => `${signed(v, 1)} °C` },
-  lst_celsius: { label: "Ground temperature", format: (v) => `${v.toFixed(1)} °C` },
+  uhi_anomaly_delta_t: { label: "Versus city mean", format: (v) => `${signed(v, 1)}\u00a0°C` },
+  lst_celsius: { label: "Ground temperature", format: (v) => `${v.toFixed(1)}\u00a0°C` },
   priority_planting_score: { label: "Planting priority", format: (v) => `${v.toFixed(0)} of 100` },
 };

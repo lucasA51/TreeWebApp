@@ -1,8 +1,8 @@
 "use client";
 
-import { type ReactNode, useId } from "react";
+import { type CSSProperties, type ReactNode, useId } from "react";
 import { MethodologyButton } from "@/components/layout/Methodology";
-import { HEX_LAYERS, isAvailable, type LayerId, TREES_LAYER } from "@/components/map/layers";
+import { HEX_LAYERS, type HexLayer, isAvailable, type LayerId, TREES_LAYER } from "@/components/map/layers";
 import { LayerLegend, ProvenanceBadges } from "@/components/map/MapLegend";
 import type { CityData } from "@/lib/data";
 import { useMapStore } from "@/store/useMapStore";
@@ -15,14 +15,14 @@ export function LayerList() {
     <ul className="divide-y divide-line">
       {HEX_LAYERS.map((layer) => (
         <LayerRow key={layer.id} layer={layer} metrics={metrics}>
-          <LayerLegend layer={layer} metrics={metrics} />
+          <HexLegend layer={layer} metrics={metrics} />
         </LayerRow>
       ))}
       <LayerRow layer={TREES_LAYER} metrics={metrics}>
         <TreesLegend />
       </LayerRow>
       <li className="flex items-center gap-1.5 px-3 py-2 text-xs text-muted">
-        <span aria-hidden className="inline-block size-2.5 rounded-sm border border-muted/60" />
+        <span aria-hidden className="inline-block size-2.5 rounded-xs border border-muted/60" />
         Outline only: no data, or too little
       </li>
     </ul>
@@ -32,8 +32,8 @@ export function LayerList() {
 /** Desktop: the layer list over the map. */
 export function LayerPanel() {
   return (
-    <section aria-label="Map layers" className="flex max-h-full min-h-0 w-80 flex-col rounded-xl border border-line bg-panel shadow-xl">
-      <h2 className="border-b border-line px-3 py-2 text-sm font-semibold text-ink">Layers</h2>
+    <section aria-label="Map layers" className="glass flex max-h-full min-h-0 w-80 flex-col rounded-xl">
+      <h2 className="border-b border-line px-3 py-2 text-ui font-semibold text-ink">Layers</h2>
       <div className="min-h-0 overflow-y-auto overscroll-contain">
         <LayerList />
       </div>
@@ -49,11 +49,17 @@ export function TopLayerLegend() {
   const layer = metrics && HEX_LAYERS.findLast(({ id, ...info }) => layers[id].visible && isAvailable(info, metrics));
   if (!layer) return null;
   return (
-    <div className="w-64 max-w-full rounded-xl border border-line bg-panel px-3 py-2 shadow-xl">
-      <p className="mb-1.5 truncate text-xs font-medium text-ink">{layer.label}</p>
-      <LayerLegend layer={layer} metrics={metrics} />
+    <div className="glass w-64 max-w-full rounded-xl px-3 py-2">
+      <p className="mb-1.5 truncate text-ui font-medium text-ink">{layer.label}</p>
+      <HexLegend layer={layer} metrics={metrics} />
     </div>
   );
+}
+
+/** The legend at the layer's own opacity, so that it always matches the map. */
+function HexLegend({ layer, metrics }: { layer: HexLayer; metrics: CityData["metrics"] }) {
+  const { opacity } = useMapStore((state) => state.layers[layer.id]);
+  return <LayerLegend layer={layer} metrics={metrics} opacity={opacity} />;
 }
 
 function LayerRow({
@@ -75,7 +81,7 @@ function LayerRow({
     <li className="px-3 py-2.5">
       <label htmlFor={id} className={`flex min-h-9 items-center gap-3 ${available ? "cursor-pointer" : "opacity-60"}`}>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-ink">{layer.label}</span>
+          <span className="block text-sm font-medium text-ink lg:text-ui">{layer.label}</span>
           <span className="block text-xs text-muted">{available ? layer.description : "Not available for this city"}</span>
         </span>
         <input
@@ -89,13 +95,13 @@ function LayerRow({
         />
         <span
           aria-hidden
-          className="relative h-5 w-9 shrink-0 rounded-full bg-line transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-ink after:transition-transform peer-checked:bg-accent peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink"
+          className="relative h-5 w-9 shrink-0 rounded-full bg-control transition-colors duration-150 after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-panel after:transition-transform after:duration-150 peer-checked:bg-ink peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink"
         />
       </label>
       {visible && available && (
         <div className="mt-2 space-y-2.5">
           {children}
-          <label className="flex items-center gap-2 text-xs text-muted">
+          <label className="flex items-center gap-2.5 text-xs text-muted">
             Opacity
             <input
               type="range"
@@ -105,9 +111,10 @@ function LayerRow({
               value={percent}
               aria-label={`${layer.label} opacity`}
               onChange={(event) => updateLayer(layer.id, { opacity: Number(event.target.value) / 100 })}
-              className="h-6 min-w-0 flex-1 accent-accent"
+              className="slider min-w-0 flex-1"
+              style={{ "--fill": `${percent}%` } as CSSProperties}
             />
-            <span className="w-9 text-right tabular-nums">{percent}%</span>
+            <span className="w-9 text-right tabular-nums text-soft">{percent}%</span>
           </label>
           <ProvenanceBadges provenance={layer.metrics.map((metric) => metrics.provenance[metric])} withNotes />
         </div>
