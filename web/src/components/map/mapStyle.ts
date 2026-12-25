@@ -5,6 +5,8 @@ import type { GridLevel } from "@/types/spatial";
 export const CELLS_SOURCE = "cells";
 /** Deck.gl hexagons are inserted under this layer, so roads and labels stay readable. */
 export const FIRST_OVERLAY_LAYER = "roads-major";
+/** Trees are inserted under this one. */
+export const LABEL_LAYER = "places";
 
 export const cellSourceLayer = (level: GridLevel) => `h3_r${level.resolution}`;
 
@@ -89,7 +91,7 @@ export function buildMapStyle(cityId: string, grid: GridLevel[]): StyleSpecifica
         paint: { "line-color": "#c3cdd4", "line-opacity": 0.45, "line-width": 1 },
       },
       {
-        id: "places",
+        id: LABEL_LAYER,
         type: "symbol",
         source: "basemap",
         "source-layer": "places",
