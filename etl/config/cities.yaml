@@ -66,3 +66,24 @@ cities:
       # Press report of the Censo 2022 capitals ranking:
       # https://oimparcial.com.br/noticias/2025/05/34-das-vias-de-sao-luis-tem-apenas-uma-arvore/
       street_arborization_mean_pct: 34.3
+
+  - id: teresina
+    name: "Teresina, PI"
+    municipality: "Teresina"
+    uf: PI
+    ibge_code: "2211001"
+    timezone: America/Fortaleza
+    epsg: 31983                   # SIRGAS 2000 / UTM 23S
+    center: [-42.8019, -5.0892]
+    zoom: 11
+    bbox: [-42.98, -5.60, -42.59, -4.78]
+    imagery:
+      # Only the start of the dry season. Many trees here drop their leaves by September: in the
+      # urban area, land with NDVI of 0.6 or more falls from 42% in June to 17% in October. July and
+      # August agree best with the trees in ESA WorldCover (33% against 30% of the land).
+      period: ["2024-07-01", "2026-11-30"]
+      months: [7, 8]
+    fixture:
+      # IBGE, Censo 2022, table 9586: 27,390 of 55,609 block faces have trees.
+      # https://sidra.ibge.gov.br/tabela/9586
+      street_arborization_mean_pct: 49.3

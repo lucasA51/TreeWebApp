@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useId } from "react";
+import { MethodologyButton } from "@/components/layout/Methodology";
 import { HEX_LAYERS, isAvailable, type LayerId, TREES_LAYER } from "@/components/map/layers";
 import { LayerLegend, ProvenanceBadges } from "@/components/map/MapLegend";
 import type { CityData } from "@/lib/data";
@@ -36,6 +37,7 @@ export function LayerPanel() {
       <div className="min-h-0 overflow-y-auto overscroll-contain">
         <LayerList />
       </div>
+      <MethodologyButton />
     </section>
   );
 }
@@ -107,7 +109,7 @@ function LayerRow({
             />
             <span className="w-9 text-right tabular-nums">{percent}%</span>
           </label>
-          <ProvenanceBadges metricKeys={layer.metrics} metrics={metrics} withNotes />
+          <ProvenanceBadges provenance={layer.metrics.map((metric) => metrics.provenance[metric])} withNotes />
         </div>
       )}
     </li>

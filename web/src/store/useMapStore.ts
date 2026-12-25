@@ -40,6 +40,7 @@ interface MapState {
   error: string | null;
 
   setCityIndex: (index: CityIndex) => void;
+  setCity: (id: string) => void;
   setCityData: (data: CityData) => void;
   setClimate: (climate: ClimateSeries) => void;
   updateLayer: (id: LayerId, change: Partial<LayerSettings>) => void;
@@ -61,13 +62,24 @@ interface MapState {
 
 const NO_PINS: Pins = [null, null];
 const HEX_LAYER_IDS: readonly HexLayerId[] = ["arborization", "canopy", "heat", "bivariate", "priority"];
+/** What belongs to one city. Layer settings carry over to the next. */
+const NO_CITY = {
+  cityData: null,
+  climate: null,
+  viewport: null,
+  neighborhoodId: null,
+  pins: NO_PINS,
+  focus: null,
+  hoveredId: null,
+  selectedIds: new Set<string>(),
+  error: null,
+} satisfies Partial<MapState>;
 const hidden: LayerSettings = { visible: false, opacity: 0.8 };
 
 export const useMapStore = create<MapState>()((set) => ({
+  ...NO_CITY,
   cityIndex: null,
   activeCityId: null,
-  cityData: null,
-  climate: null,
   layers: {
     arborization: { visible: true, opacity: 0.8 },
     canopy: hidden,
@@ -77,26 +89,11 @@ export const useMapStore = create<MapState>()((set) => ({
     trees: { visible: true, opacity: 1 },
   },
   treesInRange: false,
-  viewport: null,
-  neighborhoodId: null,
-  pins: NO_PINS,
-  focus: null,
-  hoveredId: null,
   hoverSource: "map",
-  selectedIds: new Set<string>(),
-  error: null,
 
   setCityIndex: (cityIndex) => set({ cityIndex, activeCityId: cityIndex.default_city }),
-  setCityData: (cityData) =>
-    set({
-      cityData,
-      climate: null,
-      neighborhoodId: null,
-      pins: NO_PINS,
-      focus: null,
-      hoveredId: null,
-      selectedIds: new Set(),
-    }),
+  setCity: (id) => set((state) => (state.activeCityId === id ? state : { ...NO_CITY, activeCityId: id })),
+  setCityData: (cityData) => set({ cityData }),
   setClimate: (climate) => set({ climate }),
   updateLayer: (id, change) =>
     set((state) => ({ layers: { ...state.layers, [id]: { ...state.layers[id], ...change } } })),

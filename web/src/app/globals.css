@@ -34,6 +34,23 @@ body {
   cursor: grab;
 }
 
+/* Slides up from the bottom on phones, and in from the right where it stands beside the page. */
+@media (prefers-reduced-motion: no-preference) {
+  .drawer {
+    animation: drawer-in 0.25s ease-out;
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translate(var(--drawer-from, 0, 100%));
+  }
+}
+@media (min-width: 1024px) {
+  .drawer {
+    --drawer-from: 100%, 0;
+  }
+}
+
 /* MapLibre's controls ship light only, and too small for thumbs. */
 .maplibregl-ctrl-group button {
   width: 40px !important;

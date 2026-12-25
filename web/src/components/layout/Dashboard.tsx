@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CitySwitcher } from "@/components/layout/CitySwitcher";
 import { type SheetLevel, sheetCover } from "@/components/layout/sheetLevels";
 import { LayerPanel, TopLayerLegend } from "@/components/map/LayerPanel";
 import { LayerPills } from "@/components/map/LayerPills";
@@ -34,8 +35,12 @@ function useCityLoader() {
     };
     const loadCity = async (cityId: string) => {
       const cityData = await loadCityData(cityId, controller.signal);
+      controller.signal.throwIfAborted(); // another city was chosen while the last bytes were parsed
       setCityData(cityData);
-      if (cityData.metrics.context_provenance.climate) setClimate(await loadClimate(cityId, controller.signal));
+      if (!cityData.metrics.context_provenance.climate) return;
+      const climate = await loadClimate(cityId, controller.signal);
+      controller.signal.throwIfAborted();
+      setClimate(climate);
     };
     if (activeCityId === null) loadCityIndex(controller.signal).then(setCityIndex, fail);
     else loadCity(activeCityId).catch(fail);
@@ -61,17 +66,17 @@ export function Dashboard() {
       <div className="relative min-h-0 min-w-0 flex-1">
         <div className="absolute inset-x-0 top-0" style={{ bottom: isDesktop ? 0 : sheetCover(sheet) }}>
           {city && grid && (
-            <MapView key={city.id} city={city} grid={grid} clearance={isDesktop ? WIDE_CLEARANCE : NARROW_CLEARANCE} />
+            <MapView city={city} grid={grid} clearance={isDesktop ? WIDE_CLEARANCE : NARROW_CLEARANCE} />
           )}
 
           <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-full flex-col items-start gap-2 pt-3 *:pointer-events-auto max-lg:right-0 lg:bottom-3">
             {isDesktop ? (
               <header className="mx-3 rounded-xl border border-line bg-panel px-3 py-2 shadow-xl">
-                <h1 className="text-sm font-semibold text-ink">{city?.name ?? "Arbor Dashboard"}</h1>
+                <CitySwitcher className="text-sm font-semibold text-ink" />
                 <p className="text-xs text-muted">{loading && !error ? "Loading data…" : "Urban trees and heat"}</p>
               </header>
             ) : (
-              <LayerPills title={loading && !error ? "Loading data…" : (city?.name ?? "Arbor Dashboard")} />
+              <LayerPills />
             )}
             {isSample && (
               <p className="mx-3 flex items-center gap-1.5 rounded-lg border border-warn/50 bg-panel px-2.5 py-1.5 text-xs text-warn shadow-xl">

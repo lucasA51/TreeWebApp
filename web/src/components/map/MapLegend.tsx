@@ -1,7 +1,7 @@
 import { BIVARIATE, cssColor, cssGradient, type Ramp } from "@/components/map/colorScale";
 import type { HexLayer } from "@/components/map/layers";
 import type { CityData } from "@/lib/data";
-import type { MetricKey, Provenance } from "@/types/spatial";
+import type { Provenance } from "@/types/spatial";
 
 export function LayerLegend({ layer, metrics }: { layer: HexLayer; metrics: CityData["metrics"] }) {
   return layer.legend === "bivariate" ? <BivariateLegend metrics={metrics} /> : <RampLegend ramp={layer.legend} />;
@@ -57,20 +57,11 @@ function BivariateLegend({ metrics }: { metrics: CityData["metrics"] }) {
 
 const month = (date: string) => date.replace(/(\d{4}-\d{2})-\d{2}/g, "$1");
 
-/** Source, capture date and resolution of the metrics a layer uses, once per source. */
-export function ProvenanceBadges({
-  metricKeys,
-  metrics,
-  withNotes = false,
-}: {
-  metricKeys: readonly MetricKey[];
-  metrics: CityData["metrics"];
-  withNotes?: boolean;
-}) {
+/** Source, capture date and resolution, once per source. */
+export function ProvenanceBadges({ provenance, withNotes = false }: { provenance: Iterable<Provenance | undefined>; withNotes?: boolean }) {
   const sources = new Map<string, Provenance>();
-  for (const key of metricKeys) {
-    const provenance = metrics.provenance[key];
-    if (provenance && !sources.has(provenance.source)) sources.set(provenance.source, provenance);
+  for (const entry of provenance) {
+    if (entry && !sources.has(entry.source)) sources.set(entry.source, entry);
   }
   return (
     <ul className="space-y-1.5 text-xs text-muted">

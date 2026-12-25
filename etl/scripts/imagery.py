@@ -34,7 +34,7 @@ FINE_M = 10
 COARSE = 3  # LST pixels are 3 x 3 fine pixels
 PADDING_M = 1_000
 WORKERS = 6
-COMPOSITE_VERSION = 2  # raise when the compositing changes, so cached rasters are rebuilt
+COMPOSITE_VERSION = 3  # raise when the compositing changes, so cached rasters are rebuilt
 logging.getLogger("rasterio").setLevel(logging.ERROR)  # it warns about every nodata pixel
 
 WORLDCOVER_BUILT, WORLDCOVER_WATER = 50, 80
@@ -201,6 +201,18 @@ def landsat_celsius(scene: dict, token: str, grid: PixelGrid, landcover: np.ndar
     return kelvin - np.float32(273.15)
 
 
+def group_passes(scenes: list[dict]) -> list[list[int]]:
+    """Positions of the scenes of each satellite pass.
+
+    USGS cuts one pass into several scenes. A city on a cut is only covered by its scenes together.
+    """
+    passes: dict[tuple[str, str], list[int]] = {}
+    for position, scene in enumerate(scenes):
+        properties = scene["properties"]
+        passes.setdefault((properties["platform"], properties["datetime"][:10]), []).append(position)
+    return list(passes.values())
+
+
 def combine_temperatures(stack: np.ndarray, land: np.ndarray) -> np.ndarray:
     """Combine scenes taken on days of different warmth into one temperature map.
 
@@ -272,7 +284,9 @@ def fetch_ndvi(
         log.info("Sentinel-2: reading %d scenes", len(scenes))
         token = access_token(session, sources, collection)
         with ThreadPoolExecutor(WORKERS) as pool:
-            stack = np.stack(list(pool.map(lambda s: sentinel_ndvi(s, token, grid), scenes)))
+            stack = np.empty((len(scenes), grid.height, grid.width), dtype="float32")
+            for layer, ndvi in zip(stack, pool.map(lambda s: sentinel_ndvi(s, token, grid), scenes)):
+                layer[:] = ndvi
         grid.write(path, median_by_rows(stack), float("nan"), {"arbor_key": key})
     return {
         "source": "Copernicus Sentinel-2 L2A",
@@ -312,25 +326,29 @@ def fetch_lst(
         log.info("Landsat: checking clouds in %d scenes", len(scenes))
         token = access_token(session, sources, collection)
         middle = COARSE // 2
+        cover = landcover[middle::COARSE, middle::COARSE]
+
+        def pass_celsius(positions: list[int]) -> np.ndarray:
+            combined = np.full(land.shape, np.nan, dtype="float32")
+            for n in positions:
+                usable = clear[n] & np.isnan(combined)
+                combined[usable] = landsat_celsius(scenes[n], token, grid, cover)[usable]
+            return combined
+
         with ThreadPoolExecutor(WORKERS) as pool:
             clear = list(pool.map(lambda s: landsat_clear(s, token, grid), scenes))
-            chosen = [(s, c) for s, c in zip(scenes, clear) if c[land].mean() >= options["min_clear_share"]]
+            chosen = [
+                positions
+                for positions in group_passes(scenes)
+                if np.any([clear[n] for n in positions], axis=0)[land].mean() >= options["min_clear_share"]
+            ]
             if not chosen:
-                raise SourceUnavailable("No Landsat scene is clear enough over the city")
-            log.info("Landsat: reading the %d that are clear enough", len(chosen))
-            stack = np.stack(
-                list(
-                    pool.map(
-                        lambda pair: np.where(
-                            pair[1], landsat_celsius(pair[0], token, grid, landcover[middle::COARSE, middle::COARSE]), np.nan
-                        ),
-                        chosen,
-                    )
-                )
-            )
+                raise SourceUnavailable("No Landsat pass is clear enough over the city")
+            log.info("Landsat: reading the %d passes that are clear enough", len(chosen))
+            stack = np.stack(list(pool.map(pass_celsius, chosen)))
         celsius = combine_temperatures(stack, land)
         celsius[water > MAX_WATER_SHARE] = np.nan
-        tags = {"arbor_key": key, "period": period_label([s for s, _ in chosen]), "scenes": str(len(chosen))}
+        tags = {"arbor_key": key, "period": period_label([scenes[n] for p in chosen for n in p]), "scenes": str(len(chosen))}
         grid.write(path, celsius.astype("float32"), float("nan"), tags)
     with rasterio.open(path) as dataset:
         tags = dataset.tags()
