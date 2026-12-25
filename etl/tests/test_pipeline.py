@@ -18,6 +18,7 @@ import shapely
 from rasterio.transform import from_origin
 from pmtiles.reader import MmapSource, Reader, all_tiles
 
+import climate
 import common
 import imagery
 
@@ -143,6 +144,34 @@ def test_worldcover_tile_names():
     assert imagery.worldcover_tiles((-0.5, 2.5, 0.5, 3.5)) == ["N00W003", "N00E000", "N03W003", "N03E000"]
 
 
+# --- Climate ---
+
+
+def test_heat_index_matches_the_nws_table():
+    """Rows of https://www.weather.gov/safety/heat-index, in °F: temperature, humidity, heat index."""
+    for fahrenheit, humidity, expected in [(80, 40, 80), (90, 70, 105), (96, 50, 108), (100, 60, 129), (86, 90, 105)]:
+        celsius = climate.heat_index_celsius(pd.Series([(fahrenheit - 32) * 5 / 9]), pd.Series([float(humidity)]))
+        assert celsius[0] * 9 / 5 + 32 == pytest.approx(expected, abs=1.3)
+
+
+def test_climate_summary_sums_rain_and_averages_daily_maxima():
+    hours = pd.date_range("2023-01-01", "2024-12-31 23:00", freq="h")
+    hourly = pd.DataFrame(
+        {
+            "temperature_c": np.where(hours.hour == 14, 30.0, 20.0),
+            "humidity_pct": 50.0,
+            "wind_speed_ms": 2.0,
+            "rainfall_mm": np.where(hours.month <= 3, 0.5, 0.0),
+        },
+        index=hours,
+    )
+    result = climate.summarize(hourly)
+    january = result["climatology"][0]
+    assert len(result["monthly"]) == 24 and result["monthly"][0]["month"] == "2023-01"
+    assert january["rainfall_mm"] == 31 * 24 * 0.5 and january["temperature_max_c"] == 30.0
+    assert [m["month"] for m in result["climatology"] if m["is_rainy"]] == [1, 2, 3]
+
+
 # --- OpenStreetMap trees ---
 
 
@@ -180,8 +209,8 @@ def test_real_published_metrics_are_reported_as_lost(monkeypatch, tmp_path):
     city = CONFIG["cities"][0]
     monkeypatch.setattr(common, "WEB_DATA_DIR", tmp_path)
     published = {"a": {"is_fixture": False}, "b": {"is_fixture": False}, "c": {"is_fixture": True}, "d": {"is_fixture": False}}
-    common.write_json(city.web_dir / f"{city.id}_metrics.json", {"provenance": published})
-    assert fetch.lost_metrics(city, {"a": {"is_fixture": False}, "b": {"is_fixture": True}}) == ["b", "d"]
+    common.write_json(city.web_dir / f"{city.id}_metrics.json", {"provenance": published, "context_provenance": {"climate": {"is_fixture": False}}})
+    assert fetch.lost_metrics(city, {"a": {"is_fixture": False}, "b": {"is_fixture": True}}) == ["b", "d", "climate"]
 
 
 # --- Exported files ---
@@ -214,6 +243,15 @@ def test_metrics_file_is_consistent(city):
     limits |= {"ndvi_mean": (-1, 1), "lst_celsius": (15, 70), "priority_planting_score": (0, 100)}
     for metric, (low, high) in limits.items():
         assert all(v is None or low <= v <= high for v in columns.get(metric, []))
+
+
+@CITIES
+def test_climate_series_covers_every_month(city):
+    data = json.loads((city.web_dir / f"{city.id}_climate_series.json").read_text(encoding="utf-8"))
+    years = CONFIG["climate"]
+    assert len(data["monthly"]) == 12 * (years["last_year"] - years["first_year"] + 1)
+    assert [m["month"] for m in data["climatology"]] == list(range(1, 13))
+    assert all(value is not None for m in data["monthly"] for value in m.values())
 
 
 @CITIES

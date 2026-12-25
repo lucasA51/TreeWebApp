@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeMetrics, gridLevelAt } from "@/lib/data";
 import { BIVARIATE, bivariateColor, RAMPS, rampColor } from "@/components/map/colorScale";
 import { HEX_LAYERS } from "@/components/map/layers";
+import { pointsInArea } from "@/lib/geometry";
 import type { GridLevel, MetricsFile } from "@/types/spatial";
 
 const file: MetricsFile = {
@@ -22,7 +23,8 @@ const file: MetricsFile = {
 
 describe("decodeMetrics", () => {
   it("keeps zero distinct from missing, and reads absent columns as null", () => {
-    const { cells } = decodeMetrics(file);
+    const { cells, neighborhoods } = decodeMetrics(file);
+    expect(neighborhoods).toEqual([{ id: "x", name: "X" }, { id: "y", name: "Y" }]);
     expect(cells.get("a")).toMatchObject({ resolution: 8, street_arborization_pct: 0, lst_celsius: null });
     expect(cells.get("b")?.street_arborization_pct).toBeNull();
   });
@@ -58,5 +60,16 @@ describe("colors", () => {
   it("draws nothing for a cell without data, in every layer", () => {
     const { cells, metrics } = decodeMetrics(file);
     expect(HEX_LAYERS.map((layer) => layer.color(cells.get("b")!, metrics))).toEqual(HEX_LAYERS.map(() => null));
+  });
+});
+
+describe("pointsInArea", () => {
+  const points = Float64Array.from([10, 5, 50, 1, 90, -4]);
+  it("finds the points inside a box, edges included", () => {
+    expect(pointsInArea(points, { type: "rect", x: [0, 50], y: [1, 9] })).toEqual([0, 1]);
+  });
+  it("finds the points inside a concave lasso", () => {
+    const corners = [[0, 9], [100, 9], [100, -9], [80, -9], [80, 3], [0, 3]] as const;
+    expect(pointsInArea(points, { type: "polygon", corners })).toEqual([0, 2]);
   });
 });
