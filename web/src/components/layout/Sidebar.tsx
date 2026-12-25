@@ -24,11 +24,9 @@ function OpenSidebar({ onCollapse }: { onCollapse: () => void }) {
   const [panel, setPanel] = useState<PanelId>("heat");
   return (
     <aside aria-label="Analytics" className="flex w-[30%] min-w-88 shrink-0 flex-col border-l border-line bg-panel">
-      <div className="flex items-start gap-2 px-4 pb-2 pt-3">
-        <div className="min-w-0 flex-1">
-          <KpiBar view={scope.view} />
-        </div>
-        <button type="button" onClick={onCollapse} aria-label="Hide analytics" title="Hide analytics" className="-mr-2 -mt-1 rounded-lg p-2 text-muted hover:bg-raised hover:text-ink">
+      <div className="relative px-4 pb-2 pt-3">
+        <KpiBar view={scope.view} />
+        <button type="button" onClick={onCollapse} aria-label="Hide analytics" title="Hide analytics" className="absolute right-2 top-1 rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink">
           <PanelRightClose aria-hidden className="size-5" />
         </button>
       </div>

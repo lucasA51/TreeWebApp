@@ -1,14 +1,23 @@
+import { useMemo } from "react";
 import { cssColor, type Ramp, RAMPS, rampColor } from "@/components/map/colorScale";
 import { METRIC_TEXT } from "@/components/map/layers";
 import { NeighborhoodSelect } from "@/components/panels/NeighborhoodSelect";
 import { useMapStore } from "@/store/useMapStore";
 import type { NeighborhoodSummary } from "@/types/spatial";
 
-/** The same colors outline the two neighborhoods on the map. */
+/** The same letters mark the two neighborhoods on the map. */
 const SLOTS = [
-  { slot: 0, label: "A", color: "bg-warm" },
-  { slot: 1, label: "B", color: "bg-cool" },
+  { slot: 0, letter: "A" },
+  { slot: 1, letter: "B" },
 ] as const;
+
+function Badge({ letter }: { letter: string }) {
+  return (
+    <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-ink text-2xs font-bold text-surface">
+      {letter}
+    </span>
+  );
+}
 
 type NumberKey = { [K in keyof NeighborhoodSummary]: NeighborhoodSummary[K] extends number | null ? K : never }[keyof NeighborhoodSummary];
 
@@ -61,6 +70,48 @@ function verdict([a, b]: readonly [NeighborhoodSummary, NeighborhoodSummary]): s
   return `The ground in ${a.name} is ${heatText} in ${b.name}, with ${canopyText}.`;
 }
 
+const MIN_RESIDENTS = 2000; // the extremes are otherwise places of a few hexagons where hardly anyone lives
+
+/** Pairs worth a look: the city's own extremes. */
+function suggestPairs(neighborhoods: readonly NeighborhoodSummary[]) {
+  const settled = neighborhoods.filter(({ population }) => population !== null && population >= MIN_RESIDENTS);
+  const ranked = (key: NumberKey) => settled.filter((place) => place[key] !== null).sort((a, b) => b[key]! - a[key]!);
+  const heat = ranked("uhi_anomaly_delta_t");
+  return [
+    { label: "Highest priority and most canopy", a: ranked("priority_planting_score")[0], b: ranked("canopy_cover_pct")[0] },
+    { label: "Hottest and coolest ground", a: heat[0], b: heat.at(-1) },
+  ].flatMap(({ label, a, b }) => (a && b && a !== b ? [{ label, a, b }] : []));
+}
+
+function Suggestions({ neighborhoods }: { neighborhoods: readonly NeighborhoodSummary[] }) {
+  const setPin = useMapStore((state) => state.setPin);
+  const pairs = useMemo(() => suggestPairs(neighborhoods), [neighborhoods]);
+  return (
+    <div className="mt-4 rounded-xl border border-dashed border-edge p-4">
+      <p className="text-ui text-soft">
+        Choose two above or pin them from the priority list{pairs.length > 0 ? ", or start with one of these:" : "."}
+      </p>
+      <ul className="mt-3 space-y-1.5 empty:hidden">
+        {pairs.map(({ label, a, b }) => (
+          <li key={label}>
+            <button
+              type="button"
+              onClick={() => {
+                setPin(0, a.id);
+                setPin(1, b.id);
+              }}
+              className="w-full rounded-lg bg-raised px-3 py-2.5 text-left hover:bg-edge"
+            >
+              <span className="block text-ui font-medium text-ink">{label}</span>
+              <span className="block truncate text-xs text-muted">{`${a.name} and ${b.name}`}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ComparePanel() {
   const pins = useMapStore((state) => state.pins);
   const cityData = useMapStore((state) => state.cityData);
@@ -70,24 +121,27 @@ export function ComparePanel() {
 
   return (
     <section aria-label="Compare neighborhoods" className="px-4 py-3">
-      <h2 className="text-sm font-semibold text-ink">Compare two neighborhoods</h2>
+      <h2 className="text-xs font-medium text-muted">Compare two neighborhoods</h2>
       <div className="mt-2 space-y-2">
-        {SLOTS.map(({ slot, label, color }) => (
-          <div key={slot} className="flex items-center gap-2">
-            <span aria-hidden className={`size-3 shrink-0 rounded-sm ${color}`} />
-            <NeighborhoodSelect label={label} emptyLabel="Choose a neighborhood" value={pins[slot]} onChange={(id) => setPin(slot, id)} />
+        {SLOTS.map(({ slot, letter }) => (
+          <div key={slot} className="flex items-center gap-2.5">
+            <Badge letter={letter} />
+            <NeighborhoodSelect label={`Neighborhood ${letter}`} emptyLabel="Choose a neighborhood" value={pins[slot]} onChange={(id) => setPin(slot, id)} />
           </div>
         ))}
       </div>
-      {summary && <p className="mt-3 text-sm text-ink">{summary}</p>}
+      {summary && <p className="mt-4 text-pretty font-serif text-finding text-ink">{summary}</p>}
       {(a || b) && cityData ? (
         <table className="mt-3 w-full table-fixed text-sm">
           <thead className="text-left text-xs text-muted">
             <tr>
               <td className="w-2/5" />
-              {[a, b].map((neighborhood, slot) => (
-                <th key={slot} scope="col" className="truncate pl-3 font-medium">
-                  {neighborhood?.name ?? "–"}
+              {SLOTS.map(({ slot, letter }) => (
+                <th key={slot} scope="col" className="pb-2 pl-3 font-medium text-soft">
+                  <span className="flex items-center gap-1.5">
+                    <Badge letter={letter} />
+                    <span className="truncate">{[a, b][slot]?.name ?? "–"}</span>
+                  </span>
                 </th>
               ))}
             </tr>
@@ -112,7 +166,7 @@ export function ComparePanel() {
           </tbody>
         </table>
       ) : (
-        <p className="mt-3 text-sm text-muted">Choose two above, or pin them from the priority list. The map outlines each in its color.</p>
+        <Suggestions neighborhoods={cityData?.neighborhoods ?? []} />
       )}
       <p className="mt-3 text-xs text-muted">
         Neighborhood limits are approximate: each hexagon belongs to the nearest named place, unless the census names one.

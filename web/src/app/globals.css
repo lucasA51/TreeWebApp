@@ -14,8 +14,6 @@
   --color-ink: #f2f5f7;
   --color-soft: #c6ced5;
   --color-muted: #94a2ad;
-  --color-warm: #e5812a;
-  --color-cool: #9085e9;
   --color-rain: #50a6e6;
   --color-warn: #f5b83d;
   --color-danger: #ff8f7d;
@@ -49,6 +47,20 @@
       background-color: color-mix(in srgb, var(--color-panel) 88%, transparent);
       backdrop-filter: blur(12px) saturate(1.4);
     }
+  }
+}
+
+/* Stands where content will be, at its final size. */
+@utility skeleton {
+  border-radius: 4px;
+  background-color: var(--color-track);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: skeleton 1.4s ease-in-out infinite alternate;
+  }
+}
+@keyframes skeleton {
+  to {
+    opacity: 0.45;
   }
 }
 

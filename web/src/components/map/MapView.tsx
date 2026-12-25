@@ -3,10 +3,10 @@
 import { H3HexagonLayer, TileLayer } from "@deck.gl/geo-layers";
 import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { MapLibreOverlay } from "@deck.gl/maplibre";
-import { addProtocol, type MapMouseEvent, Map as MapLibreMap, NavigationControl, type PaddingOptions, setWorkerUrl, type VectorTileSource } from "maplibre-gl";
+import { addProtocol, type MapMouseEvent, Map as MapLibreMap, Marker, NavigationControl, type PaddingOptions, setWorkerUrl, type VectorTileSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { cellsToMultiPolygon, latLngToCell } from "h3-js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { cellsToMultiPolygon, getResolution, latLngToCell } from "h3-js";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CellTooltip, moveTooltip } from "@/components/map/CellTooltip";
 import type { Rgb } from "@/components/map/colorScale";
 import { HEX_LAYERS, isAvailable, TREES_LAYER, TREES_MIN_ZOOM } from "@/components/map/layers";
@@ -30,13 +30,41 @@ const FOCUS_MAX_ZOOM = 14;
 const MIN_ZOOM = 8;
 const MARGIN_DEG = 0.6; // how far the map can be dragged beyond a city's bbox
 
-/** Outline colors: the filtered neighborhood, then the two being compared, as in ComparePanel. */
-const OUTLINE_COLORS = [[127, 224, 210], [229, 129, 42], [144, 133, 233]] as const satisfies Rgb[];
 const INK: Rgb = [242, 245, 247];
 /** Drawn under light lines and dots, so that they stay visible on any color. */
 const CASING: Rgb = [12, 16, 20];
 /** Leaves a gap between hexagons, so that neighbors of the same color still read as cells. */
 const CELL_COVERAGE = 0.95;
+
+/** The outline of a group of cells of one size, as closed rings: one for each part and each hole. */
+const ringsAround = (cellIds: string[]) => cellsToMultiPolygon(cellIds, true).flat() as LngLat[][];
+
+/** A light line over a dark one, which shows on every color of every ramp. Widths in pixels. */
+const cased = (casing: number, line: number) => [[casing, CASING], [line, INK]] as const;
+
+const casedOutline = (id: string, rings: LngLat[][], widths: ReturnType<typeof cased>) =>
+  widths.map(
+    ([width, color]) =>
+      new PathLayer<LngLat[]>({
+        id: `${id}-${width}`,
+        data: rings,
+        ...belowLabels,
+        getPath: (ring) => ring,
+        getColor: [...color],
+        getWidth: width,
+        widthUnits: "pixels",
+        jointRounded: true,
+      }),
+  );
+
+/** The letter of a compared neighborhood, as in ComparePanel, on the northern tip of its largest part. */
+function letterMarker(letter: string, rings: LngLat[][]): Marker {
+  const largest = rings.reduce((a, b) => (b.length > a.length ? b : a));
+  const element = document.createElement("div");
+  element.className = "pointer-events-none grid size-5 place-items-center rounded-full bg-ink text-2xs font-bold text-surface ring-2 ring-surface";
+  element.textContent = letter;
+  return new Marker({ element, anchor: "bottom", offset: [0, -4] }).setLngLat(largest.reduce((a, b) => (b[1] > a[1] ? b : a)));
+}
 
 let mapLibreConfigured = false;
 function configureMapLibre() {
@@ -86,7 +114,8 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   const cityData = useMapStore((state) => state.cityData);
   const layers = useMapStore((state) => state.layers);
   const treesInRange = useMapStore((state) => state.treesInRange);
-  const selectedIds = useMapStore((state) => state.selectedIds);
+  // Tracing thousands of cells takes longer than a frame, so while an area is drawn the outline may lag behind it.
+  const selectedIds = useDeferredValue(useMapStore((state) => state.selectedIds));
   const hoveredId = useMapStore((state) => state.hoveredId);
   const neighborhoodId = useMapStore((state) => state.neighborhoodId);
   const pins = useMapStore((state) => state.pins);
@@ -215,17 +244,30 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     return rows;
   }, [cityData, tileCells, level]);
 
-  /** Rings around the filtered and the compared neighborhoods. Each can be in several parts. */
-  const outlines = useMemo(() => {
+  /** Outlines of the filtered and the compared neighborhoods. */
+  const neighborhoods = useMemo(() => {
     if (!cityData) return [];
     return [neighborhoodId, ...pins].flatMap((id, index) => {
-      // A neighborhood that is both filtered and compared is drawn once, in its comparison color.
+      // A neighborhood that is both filtered and compared is drawn once, with its letter.
       if (id === null || (index === 0 && pins.includes(id))) return [];
       const members = [...cityData.cells.values()].filter((cell) => cell.neighborhood_id === id && cell.resolution === cityData.finestResolution);
-      const rings = cellsToMultiPolygon(members.map((cell) => cell.h3_index), true).flat() as LngLat[][];
-      return rings.map((ring) => ({ ring, color: OUTLINE_COLORS[index]! }));
+      return [{ rings: ringsAround(members.map((cell) => cell.h3_index)), letter: index === 0 ? null : "AB"[index - 1]! }];
     });
   }, [cityData, neighborhoodId, pins]);
+  const neighborhoodRings = useMemo(() => neighborhoods.flatMap(({ rings }) => rings), [neighborhoods]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const markers = neighborhoods.flatMap(({ rings, letter }) => (letter && rings.length > 0 ? [letterMarker(letter, rings).addTo(map)] : []));
+    return () => markers.forEach((marker) => marker.remove());
+  }, [neighborhoods]);
+
+  /** One line around each group of selected cells. They stay on the map at every zoom, whichever size they were picked at. */
+  const selection = useMemo(() => {
+    const ids = [...selectedIds];
+    return [...new Set(ids.map(getResolution))].flatMap((size) => ringsAround(ids.filter((id) => getResolution(id) === size)));
+  }, [selectedIds]);
 
   useEffect(() => {
     if (!focus) return;
@@ -255,57 +297,12 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
           getHexagon: (cell) => cell.h3_index,
           coverage: CELL_COVERAGE,
           getFillColor: (cell) => {
-            const rgb = color(cell, metrics);
+            const rgb = color(cell, metrics.tercile_breaks);
             return rgb ? [...rgb, 255] : [0, 0, 0, 0];
           },
           extruded: false,
           stroked: false,
           updateTriggers: { getFillColor: metrics },
-        }),
-    );
-
-    const selected = new H3HexagonLayer<string>({
-      id: "h3-selected",
-      // Drawn at every zoom, whichever hexagon size they were picked at.
-      data: [...selectedIds],
-      ...belowRoads,
-      getHexagon: (id) => id,
-      extruded: false,
-      filled: false,
-      stroked: true,
-      lineWidthUnits: "pixels",
-      getLineColor: [255, 255, 255],
-      getLineWidth: selectedIds.size > 60 ? 1.25 : 2.5,
-      updateTriggers: { getLineWidth: selectedIds.size > 60 },
-    });
-    const outlineLayers = [6, 3].map(
-      (width) =>
-        new PathLayer<(typeof outlines)[number]>({
-          id: `outline-${width}`,
-          data: outlines,
-          ...belowLabels,
-          getPath: ({ ring }) => ring,
-          getColor: ({ color }) => [...(width === 3 ? color : CASING)],
-          getWidth: width,
-          widthUnits: "pixels",
-          jointRounded: true,
-        }),
-    );
-
-    // Lines only: a fill would change the color that is being read.
-    const hovered = ([[5, CASING], [2.5, INK]] as const).map(
-      ([width, color]) =>
-        new H3HexagonLayer<string>({
-          id: `h3-hovered-${width}`,
-          data: hoveredId ? [hoveredId] : [],
-          ...belowLabels,
-          getHexagon: (id) => id,
-          extruded: false,
-          filled: false,
-          stroked: true,
-          lineWidthUnits: "pixels",
-          getLineColor: [...color],
-          getLineWidth: width,
         }),
     );
 
@@ -340,8 +337,26 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
           }),
       });
 
-    overlayRef.current?.setProps({ layers: [...hexagons, selected, ...outlineLayers, ...hovered, trees] });
-  }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, outlines, loadTrees, city.id]);
+    // Lines only: a fill would change the color that is being read.
+    const outlines = [casedOutline("selected", selection, cased(4.5, 2)), casedOutline("neighborhoods", neighborhoodRings, cased(6, 3))];
+    // A hexagon layer, because its shader is already in use. The first hover would otherwise wait for another to compile.
+    const hovered = cased(5, 2.5).map(
+      ([width, color]) =>
+        new H3HexagonLayer<string>({
+          id: `hovered-${width}`,
+          data: hoveredId ? [hoveredId] : [],
+          ...belowLabels,
+          getHexagon: (id) => id,
+          extruded: false,
+          filled: false,
+          stroked: true,
+          lineWidthUnits: "pixels",
+          getLineColor: [...color],
+          getLineWidth: width,
+        }),
+    );
+    overlayRef.current?.setProps({ layers: [...hexagons, ...outlines, hovered, trees] });
+  }, [cityData, data, layers, treesInRange, selection, hoveredId, neighborhoodRings, loadTrees, city.id]);
 
   return (
     <div className="absolute inset-0">

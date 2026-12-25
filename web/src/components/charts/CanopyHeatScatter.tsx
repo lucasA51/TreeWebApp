@@ -4,10 +4,11 @@ import type { ECharts } from "echarts/core";
 import { BoxSelect, Lasso } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AXIS_STYLE, CHART_TEXT, type ChartOption, COLORS, signedTick, TOOLTIP_STYLE, tooltipContent, useChart } from "@/components/charts/echarts";
-import { METRIC_TEXT } from "@/components/map/layers";
+import { cssColor } from "@/components/map/colorScale";
+import { HEX_LAYERS, METRIC_TEXT } from "@/components/map/layers";
 import { type BrushArea, type Point, pointsInArea } from "@/lib/geometry";
 import { useMapStore } from "@/store/useMapStore";
-import { type ScopeView, X_METRIC, Y_METRIC } from "@/workers/statsEngine";
+import { NO_CLASS, type ScopeView, X_METRIC, Y_METRIC } from "@/workers/statsEngine";
 
 type Tool = "rect" | "polygon";
 
@@ -29,57 +30,102 @@ function toDataUnits(chart: ECharts, { brushType, range }: BrushEvent["areas"][n
   return { type: "rect", x: [low[0], high[0]], y: [low[1], high[1]] };
 }
 
-const AXIS_NAMES = { x: "Canopy cover (%)", y: "Ground temperature vs. city mean (°C)" };
+/** One series per color class, because ECharts' fast mode draws each series in a single color. */
+const CLASS_SERIES = Array.from({ length: NO_CLASS + 1 }, (_, cls) => ({
+  id: `cells-${cls}`,
+  type: "scatter" as const,
+  dimensions: ["x", "y"],
+  large: true,
+  largeThreshold: 1,
+}));
+
+const trendLine = (id: string, color: string, width: number) => ({
+  id,
+  type: "line" as const,
+  silent: true,
+  symbol: "none",
+  z: 3,
+  lineStyle: { color, width, cap: "round" as const },
+});
 
 const BASE_OPTION: ChartOption = {
   animation: false,
   textStyle: CHART_TEXT,
-  grid: { left: 28, right: 12, top: 28, bottom: 38 },
-  xAxis: { ...AXIS_STYLE, type: "value", min: 0, max: 100, name: AXIS_NAMES.x, nameLocation: "middle", nameGap: 24, splitLine: { show: false } },
+  grid: { left: 30, right: 6, top: 10, bottom: 38 },
+  xAxis: {
+    ...AXIS_STYLE,
+    type: "value",
+    min: 0,
+    max: 100,
+    interval: 25,
+    axisLabel: { ...AXIS_STYLE.axisLabel, formatter: "{value}%" },
+    name: "Canopy cover",
+    nameLocation: "middle",
+    nameGap: 24,
+    splitLine: { show: false },
+  },
   yAxis: {
     ...AXIS_STYLE,
     type: "value",
-    axisLabel: { ...AXIS_STYLE.axisLabel, formatter: signedTick },
-    name: AXIS_NAMES.y,
-    nameTextStyle: { ...AXIS_STYLE.nameTextStyle, align: "left", padding: [0, 0, 0, -28] },
+    // The axis ends where the data does, which is not always on a tick.
+    axisLabel: { ...AXIS_STYLE.axisLabel, showMaxLabel: false, formatter: signedTick },
+    splitLine: { ...AXIS_STYLE.splitLine, showMaxLine: false },
   },
   tooltip: TOOLTIP_STYLE,
   // The areas only report where they were drawn: `selectedIds` in the store decides what is selected.
   brush: { seriesIndex: [], brushStyle: { borderWidth: 1, color: "rgba(242,245,247,0.12)", borderColor: COLORS.ink } },
-  // ECharts adds a toolbox to every chart with a brush. The buttons below the plot replace it.
+  // ECharts adds a toolbox to every chart with a brush. The buttons above the plot replace it.
   toolbox: { show: false },
   series: [
-    { id: "cells", type: "scatter", dimensions: ["x", "y"], itemStyle: { color: COLORS.points }, large: true, largeThreshold: 1000 },
-    { id: "trend", type: "line", silent: true, symbol: "none", lineStyle: { color: COLORS.ink, width: 2.5 } },
-    { id: "selected", type: "scatter", silent: true, dimensions: ["x", "y"], itemStyle: { color: COLORS.ink }, large: true, largeThreshold: 1000 },
-    { id: "hovered", type: "scatter", silent: true, symbolSize: 14, itemStyle: { color: "transparent", borderColor: COLORS.ink, borderWidth: 2 } },
+    ...CLASS_SERIES,
+    {
+      id: "references",
+      type: "line",
+      markLine: {
+        silent: true,
+        symbol: "none",
+        lineStyle: { color: COLORS.reference, width: 1, type: "solid" },
+        label: { position: "insideEndTop", color: COLORS.muted, fontSize: 11 },
+      },
+    },
+    // A light line over a dark one stays visible across every point color.
+    trendLine("trend-casing", COLORS.panel, 5),
+    trendLine("trend", COLORS.ink, 2),
+    { id: "selected", type: "scatter", silent: true, z: 4, dimensions: ["x", "y"], itemStyle: { color: COLORS.ink }, large: true, largeThreshold: 1 },
   ],
 };
 
-/** Whole-number ticks that cover the range, about five of them. */
-function yAxis([low, high]: [number, number]) {
-  const interval = Math.max(1, Math.ceil((high - low) / 5));
-  return { min: Math.floor(low / interval) * interval, max: Math.ceil(high / interval) * interval, interval };
+/** From a round tick below the data to just above it, with about six ticks. */
+function yScale([low, high]: [number, number]) {
+  const interval = Math.max(1, Math.ceil((high - low) / 6));
+  return { min: Math.floor(low / interval) * interval, max: Math.ceil(high + 0.2), interval };
 }
+
+/** The limit between two color classes. */
+const limit = (at: { xAxis: number } | { yAxis: number }) => ({ ...at, lineStyle: { type: [2, 3] as [number, number] }, label: { show: false } });
 
 export function CanopyHeatScatter({ view }: { view: ScopeView }) {
   const elementRef = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<HTMLSpanElement>(null);
   const viewRef = useRef(view);
   const chart = useChart(elementRef);
   // On a touch screen the first tool waits for a tap, so that swiping over the plot scrolls.
   const [tool, setTool] = useState<Tool | null>(() => (window.matchMedia("(pointer: fine)").matches ? "rect" : null));
   const hoveredId = useMapStore((state) => state.hoveredId);
+  const breaks = useMapStore((state) => state.cityData?.metrics.tercile_breaks);
 
   useEffect(() => {
     if (!chart) return;
     const { setHovered, setSelected, toggleSelected } = useMapStore.getState();
-    const cellAt = (index: number) => viewRef.current.ids[index] ?? null;
+    // The class series come first, and `ids` is sorted by class.
+    const cellAt = ({ seriesIndex = 0, dataIndex }: { seriesIndex?: number; dataIndex: number }) =>
+      viewRef.current.ids[viewRef.current.classStarts[seriesIndex]! + dataIndex] ?? null;
 
     chart.setOption(BASE_OPTION);
     chart.setOption<ChartOption>({
       tooltip: {
         formatter: (params) => {
-          const id = cellAt((Array.isArray(params) ? params[0]! : params).dataIndex);
+          const id = cellAt(Array.isArray(params) ? params[0]! : params);
           const cell = id && useMapStore.getState().cityData?.cells.get(id);
           if (!cell) return "";
           const rows = ([X_METRIC, Y_METRIC] as const).map((metric) => {
@@ -90,10 +136,15 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
         },
       },
     });
-    chart.on("mouseover", { seriesId: "cells" }, ({ dataIndex }) => setHovered(cellAt(dataIndex), "chart"));
-    chart.on("mouseout", { seriesId: "cells" }, () => setHovered(null, "chart"));
-    chart.on("click", { seriesId: "cells" }, ({ dataIndex }) => {
-      const id = cellAt(dataIndex);
+    // Every other series is silent, so these events come from the cells. Fast mode draws a series as one
+    // shape, so moving on to the next point is no "mouseover": follow the pointer instead.
+    chart.on("mousemove", (event) => setHovered(cellAt(event), "chart"));
+    chart.getZr().on("mousemove", ({ target }) => {
+      if (!target) setHovered(null, "chart");
+    });
+    chart.getZr().on("globalout", () => setHovered(null, "chart"));
+    chart.on("click", (event) => {
+      const id = cellAt(event);
       if (id) toggleSelected(id);
     });
     chart.on("brush", (event) => {
@@ -115,49 +166,83 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
 
   useEffect(() => {
     viewRef.current = view;
-    const { points, stats, selectedPoints, yRange } = view;
+    const { points, classStarts, colorBy, stats, selectedPoints, yRange } = view;
     const count = points.length / 2;
-    const axis = yAxis(yRange);
     const symbolSize = count > 1500 ? 4 : count > 300 ? 6 : 8;
+    const layer = HEX_LAYERS.find(({ id }) => id === colorBy);
+    const limits = layer?.legend === "bivariate" ? breaks : undefined;
+    const trend = stats ? stats.xRange.map((x) => [x, stats.intercept + stats.slope * x]) : [];
     chart?.setOption<ChartOption>({
-      yAxis: axis,
+      yAxis: yScale(yRange),
       series: [
-        { id: "cells", type: "scatter", data: points, symbolSize, itemStyle: { opacity: selectedPoints.length > 0 ? 0.3 : 0.6 } },
-        { id: "trend", type: "line", data: stats ? stats.xRange.map((x) => [x, stats.intercept + stats.slope * x]) : [] },
+        ...CLASS_SERIES.map(({ id, type }, cls) => {
+          const color = layer?.classColors[cls];
+          return {
+            id,
+            type,
+            symbolSize,
+            data: points.subarray(2 * classStarts[cls]!, 2 * classStarts[cls + 1]!),
+            itemStyle: { color: color ? cssColor(color) : COLORS.muted, opacity: selectedPoints.length > 0 ? 0.25 : 0.85 },
+          };
+        }),
+        {
+          id: "references",
+          type: "line",
+          markLine: {
+            data: [
+              { yAxis: 0, label: { formatter: "City mean" } },
+              ...(limits?.canopy_cover_pct ?? []).map((xAxis) => limit({ xAxis })),
+              ...(limits?.uhi_anomaly_delta_t ?? []).map((yAxis) => limit({ yAxis })),
+            ],
+          },
+        },
+        { id: "trend-casing", type: "line", data: trend },
+        { id: "trend", type: "line", data: trend },
         { id: "selected", type: "scatter", data: selectedPoints, symbolSize: symbolSize + 1 },
       ],
     });
-  }, [chart, view]);
+  }, [chart, view, breaks]);
 
+  // The ring is not part of the chart: any change to the chart redraws every point and closes the tooltip.
   useEffect(() => {
+    const ring = ringRef.current;
+    if (!chart || !ring) return;
     const index = hoveredId ? view.ids.indexOf(hoveredId) : -1;
-    const data = index < 0 ? [] : [[view.points[2 * index]!, view.points[2 * index + 1]!]];
-    chart?.setOption<ChartOption>({ series: [{ id: "hovered", type: "scatter", data }] });
+    ring.hidden = index < 0;
+    if (index < 0) return;
+    const [x, y] = chart.convertToPixel({ gridIndex: 0 }, [view.points[2 * index]!, view.points[2 * index + 1]!]);
+    ring.style.translate = `${x}px ${y}px`;
   }, [chart, view, hoveredId]);
 
   return (
-    <div>
-      <div
-        ref={elementRef}
-        role="img"
-        aria-label="Scatter plot of canopy cover against ground temperature, one point per hexagon. The table above gives its statistics."
-        className={`mt-2 h-64 w-full ${tool ? "touch-none" : ""}`}
-      />
-      <div role="group" aria-label="Select points" className="mt-1 flex items-center gap-2 text-xs text-muted">
-        Select points with
-        {TOOLS.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={tool === id}
-            onClick={() => setTool(tool === id ? null : id)}
-            className="flex h-11 items-center gap-1.5 rounded-lg border border-edge px-2.5 text-ink hover:bg-raised aria-pressed:border-ink aria-pressed:bg-raised lg:h-9"
-          >
-            <Icon aria-hidden className="size-3.5" />
-            {label}
-          </button>
-        ))}
+    <figure className="mt-3">
+      <figcaption className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 text-xs text-muted">Ground vs. city mean (°C)</span>
+        <span role="group" aria-label="Select points" className="flex shrink-0 rounded-lg bg-surface p-0.5">
+          {TOOLS.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tool === id}
+              title={`Select points with a ${label.toLowerCase()}`}
+              onClick={() => setTool(tool === id ? null : id)}
+              className="flex h-10 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink lg:h-7"
+            >
+              <Icon aria-hidden className="size-3.5" />
+              {label}
+            </button>
+          ))}
+        </span>
+      </figcaption>
+      <div className="relative mt-1 h-64">
+        <div
+          ref={elementRef}
+          role="img"
+          aria-label="Scatter plot of canopy cover against ground temperature, one point per hexagon. The table above gives its statistics."
+          className={`size-full ${tool ? "touch-none" : ""}`}
+        />
+        <span ref={ringRef} hidden className="pointer-events-none absolute -left-2 -top-2 size-4 rounded-full border-2 border-ink" />
       </div>
-    </div>
+    </figure>
   );
 }
