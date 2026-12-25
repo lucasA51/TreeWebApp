@@ -44,7 +44,7 @@ export async function loadCityData(cityId: string, signal: AbortSignal): Promise
 
 /** Turn the columnar file into records keyed by H3 index. An absent column reads as null. */
 export function decodeMetrics({ columns, ...metrics }: MetricsFile): CityData {
-  if (metrics.schema_version !== 1) {
+  if (metrics.schema_version !== 2) {
     throw new Error(`Unsupported metrics schema version ${String(metrics.schema_version)}`);
   }
   const cells = new Map<string, H3CellRecord>();

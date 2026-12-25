@@ -2,8 +2,14 @@
 
   boundary.parquet  municipal boundary     IBGE malhas -> Overture -> bbox rectangle
   tracts.parquet    block faces per tract  IBGE Censo 2022 -> deterministic sample data
+                    and population         IBGE Censo 2022
+  trees.parquet     mapped single trees    OpenStreetMap by Overpass -> by Overture
   places / roads / water / parks.parquet   Overture Maps (OpenStreetMap)
+  ndvi / lst / landcover.tif               Sentinel-2, Landsat 8/9, ESA WorldCover (imagery.py)
   provenance.json   where each came from, and whether it is sample data
+
+Only street trees have sample data. Any other source that is unavailable is left out, and its
+metrics stay null.
 
 Usage: python etl/scripts/01_fetch_sources.py [--city ID] [--offline]
 """
@@ -27,22 +33,20 @@ import pandas as pd
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
 import pyarrow.fs as pafs
+import rasterio
 import requests
 import shapely
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from common import WGS84, City, fold, load_config, log, parse_args, read_json, select_cities, write_json
+import imagery
+from common import WGS84, City, SourceUnavailable, fold, load_config, log, parse_args, read_json, select_cities, write_json
 
 CONTEXT_PADDING_DEG = 0.12  # basemap context drawn around the city
 FIXTURE_TRACT_RESOLUTION = 10
 FIXTURE_FACE_LENGTH_M = 50  # a 100 m block has two faces
 FIXTURE_ROAD_CLASSES = ["residential", "living_street", "tertiary"]
 SETTLEMENT_SUBTYPES = ["macrohood", "neighborhood"]
-
-
-class SourceUnavailable(Exception):
-    """A source could not be downloaded. Parsing errors are deliberately not wrapped in this."""
 
 
 def http_session() -> requests.Session:
@@ -147,12 +151,33 @@ def fetch_ibge_tracts(session: requests.Session, city: City, sources: dict[str, 
         raise ValueError(f"No IBGE tracts found for {city.ibge_code}")
     # IBGE stores each detached part of a tract as its own row.
     tracts = tracts.dissolve(by="CD_SETOR", as_index=False)
+    tracts["population"] = pd.to_numeric(tracts["V0001"], errors="coerce")
     merged = tracts.merge(faces, left_on="CD_SETOR", right_on="tract_id", how="left", validate="one_to_one")
     if merged["faces_total"].notna().sum() == 0:
         raise ValueError("IBGE tract geometries and block-face table share no tract codes")
     merged["neighborhood_name"] = merged["NM_BAIRRO"].replace(".", None)  # "." means none
     merged["tract_id"] = merged["CD_SETOR"]
-    return merged[["tract_id", "faces_with_trees", "faces_total", "neighborhood_name", "geometry"]]
+    return merged[["tract_id", "faces_with_trees", "faces_total", "population", "neighborhood_name", "geometry"]]
+
+
+# --- OpenStreetMap trees --------------------------------------------------------------
+
+
+def fetch_overpass_trees(session: requests.Session, city: City, sources: dict[str, str]) -> gpd.GeoDataFrame:
+    west, south, east, north = city.bbox
+    query = f'[out:json][timeout:90];node["natural"="tree"]({south},{west},{north},{east});out skel;'
+    log.info("POST %s", sources["overpass"])
+    try:
+        response = session.post(sources["overpass"], data={"data": query}, timeout=(10, 120))
+        response.raise_for_status()
+    except requests.RequestException as error:
+        raise SourceUnavailable(f"{sources['overpass']}: {error}") from error
+    body = response.json()
+    if "remark" in body:  # Overpass reports its own time-outs with status 200 and partial results
+        raise SourceUnavailable(f"Overpass: {body['remark']}")
+    nodes = sorted(body["elements"], key=lambda n: n["id"])
+    points = gpd.points_from_xy([n["lon"] for n in nodes], [n["lat"] for n in nodes])
+    return gpd.GeoDataFrame({"id": [f"n{n['id']}" for n in nodes]}, geometry=points, crs=WGS84)
 
 
 # --- Overture Maps (OpenStreetMap-derived, on public S3) -------------------------
@@ -220,6 +245,10 @@ class Overture:
             raise SourceUnavailable(f"Overture has no boundary for {city.municipality!r}")
         return gpd.GeoDataFrame(geometry=[matches.union_all()], crs=WGS84)
 
+    def trees(self) -> gpd.GeoDataFrame:
+        trees = self.read("base", "land", ["tree"])
+        return trees.loc[trees.geom_type == "Point", ["id", "geometry"]].reset_index(drop=True)
+
     def clipped(self, theme: str, kind: str, subtypes: list[str] | None = None) -> gpd.GeoDataFrame:
         frame = self.read(theme, kind, subtypes)
         frame.geometry = shapely.make_valid(frame.geometry.to_numpy())
@@ -273,6 +302,7 @@ def fixture_tracts(city: City, boundary: gpd.GeoDataFrame, roads: gpd.GeoDataFra
             "tract_id": [f"SAMPLE-{c}" for c in faces.index],
             "faces_with_trees": rng.binomial(faces.to_numpy(), probability).astype(float),
             "faces_total": faces.to_numpy().astype(float),
+            "population": np.nan,
             "neighborhood_name": pd.Series([None] * len(faces), dtype=object),
         },
         geometry=[shapely.Polygon([(x, y) for y, x in h3.cell_to_boundary(c)]) for c in faces.index],
@@ -283,14 +313,22 @@ def fixture_tracts(city: City, boundary: gpd.GeoDataFrame, roads: gpd.GeoDataFra
 # --- Orchestration ------------------------------------------------------------------
 
 
-def published_data_is_real(city: City) -> bool:
+def lost_metrics(city: City, provenance: dict[str, dict[str, Any]]) -> list[str]:
+    """Metrics that are published with real data now, but would be missing or sample data."""
     path = city.web_dir / f"{city.id}_metrics.json"
-    return path.exists() and not read_json(path)["provenance"]["street_arborization_pct"]["is_fixture"]
+    if not path.exists():
+        return []
+    published = read_json(path)["provenance"]
+    return [
+        metric
+        for metric, source in published.items()
+        if not source["is_fixture"] and provenance.get(metric, {"is_fixture": True})["is_fixture"]
+    ]
 
 
-def fetch_city(city: City, sources: dict[str, str], offline: bool) -> None:
+def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
+    sources = config["sources"]
     session = http_session()
-    today = date.today().isoformat()
     provenance: dict[str, dict[str, Any]] = {}
     layers: dict[str, gpd.GeoDataFrame] = {}
 
@@ -303,16 +341,19 @@ def fetch_city(city: City, sources: dict[str, str], offline: bool) -> None:
             log.warning("%s unavailable: %s", label, error)
             return None
 
+    def record(names: list[str], base: dict[str, Any], /, **changes: Any) -> None:
+        defaults = {"url": None, "license": None, "capture_date": None, "is_fixture": False}
+        entry = {**defaults, **base, **changes, "retrieved_at": date.today().isoformat()}
+        provenance.update({name: entry for name in names})
+
+    # OpenStreetMap context
     overture = attempt("Overture Maps", lambda: Overture(session, city, sources))
-    overture_source = {
-        "source": "Overture Maps Foundation / © OpenStreetMap contributors",
+    osm = {
+        "source": "OpenStreetMap contributors, by Overture Maps",
         "url": "https://overturemaps.org",
         "license": "ODbL 1.0",
         "capture_date": overture.release[:10] if overture else None,
-        "retrieved_at": today,
-        "is_fixture": False,
     }
-
     if overture:
         for name, args in {
             "places": ("divisions", "division", SETTLEMENT_SUBTYPES),
@@ -323,67 +364,106 @@ def fetch_city(city: City, sources: dict[str, str], offline: bool) -> None:
             layer = attempt(f"Overture {name}", lambda args=args: overture.clipped(*args))
             if layer is not None:
                 layers[name] = layer
-                provenance[name] = overture_source
+                record([name], osm)
 
+    tree_note = {
+        "spatial_resolution": "Individual trees",
+        "note": "Only trees that volunteers have mapped. Most of the city's trees are missing.",
+    }
+    trees = attempt("Overpass", lambda: fetch_overpass_trees(session, city, sources))
+    if trees is not None:
+        overpass = {"source": "OpenStreetMap contributors", "url": "https://www.openstreetmap.org/copyright"}
+        record(["tree_count_osm"], {**osm, **overpass, **tree_note}, capture_date=date.today().isoformat())
+    elif overture and (trees := attempt("Overture trees", overture.trees)) is not None:
+        record(["tree_count_osm"], {**osm, **tree_note})
+    if trees is not None:
+        layers["trees"] = trees
+
+    # Municipal boundary
     boundary = attempt("IBGE boundary", lambda: fetch_ibge_boundary(session, city, sources))
     if boundary is not None:
-        provenance["boundary"] = {
-            "source": "IBGE, Malha Municipal",
-            "url": "https://servicodados.ibge.gov.br/api/docs/malhas",
-            "license": "IBGE open data",
-            "capture_date": None,
-            "retrieved_at": today,
-            "is_fixture": False,
-        }
+        source = {"source": "IBGE, Malha Municipal", "url": "https://servicodados.ibge.gov.br/api/docs/malhas"}
+        record(["boundary"], source, license="IBGE open data")
     elif overture and (boundary := attempt("Overture boundary", lambda: overture.boundary(city))) is not None:
-        provenance["boundary"] = overture_source
+        record(["boundary"], osm)
     else:
         boundary = gpd.GeoDataFrame(geometry=[shapely.box(*city.bbox)], crs=WGS84)
-        provenance["boundary"] = {
-            "source": "Sample data: bounding box, not the municipal boundary",
-            "url": None,
-            "license": None,
-            "capture_date": None,
-            "retrieved_at": today,
-            "is_fixture": True,
-        }
+        record(["boundary"], {"source": "Sample data: bounding box, not the municipal boundary"}, is_fixture=True)
     layers["boundary"] = boundary
 
+    # Census
+    census_url = "https://www.ibge.gov.br/estatisticas/sociais/populacao/22827-censo-demografico-2022.html"
     tracts = attempt("IBGE Censo 2022", lambda: fetch_ibge_tracts(session, city, sources))
-    is_fixture = tracts is None
-    if is_fixture and not offline and published_data_is_real(city):
-        raise SystemExit(
-            f"{city.id}: IBGE is unavailable and the published data is real, so it was left untouched. "
-            "Try again later, or pass --offline to replace it with sample data."
+    if tracts is not None:
+        census = {
+            "url": census_url,
+            "license": "IBGE open data",
+            "capture_date": "2022",
+            "spatial_resolution": "Census tract, area-weighted to H3",
+        }
+        record(
+            ["street_arborization_pct"],
+            census,
+            source="IBGE, Censo 2022: Características Urbanísticas do Entorno dos Domicílios",
+            note="Share of block faces with at least one tree.",
         )
-    layers["tracts"] = fixture_tracts(city, boundary, layers.get("roads")) if tracts is None else tracts
-    provenance["street_arborization_pct"] = {
-        "source": (
-            "Sample data (not real measurements)"
-            if is_fixture
-            else "IBGE, Censo 2022: Características Urbanísticas do Entorno dos Domicílios"
-        ),
-        "url": "https://www.ibge.gov.br/estatisticas/sociais/populacao/22827-censo-demografico-2022.html",
-        "license": None if is_fixture else "IBGE open data",
-        "capture_date": None if is_fixture else "2022",
-        "retrieved_at": today,
-        "is_fixture": is_fixture,
-        "spatial_resolution": "Synthetic, on H3 cells" if is_fixture else "Census tract, area-weighted to H3",
-        "note": (
-            "IBGE could not be reached. Values are generated and calibrated only to the city-wide mean."
-            if is_fixture
-            else "Share of block faces with at least one tree."
-        ),
-    }
+        record(["population_density"], census, source="IBGE, Censo 2022: Agregados por Setores Censitários")
+    else:
+        tracts = fixture_tracts(city, boundary, layers.get("roads"))
+        record(
+            ["street_arborization_pct"],
+            {"source": "Sample data (not real measurements)", "url": census_url},
+            is_fixture=True,
+            spatial_resolution="Synthetic, on H3 cells",
+            note="IBGE could not be reached. Values are generated and calibrated only to the city-wide mean.",
+        )
+    layers["tracts"] = tracts
 
+    # Satellite composites. Temperature needs the land cover's water mask.
     city.raw_dir.mkdir(parents=True, exist_ok=True)
+    options = config["imagery"]
+    grid = imagery.PixelGrid.around(boundary, city.epsg)
+    with rasterio.Env(**imagery.GDAL_OPTIONS):
+        landcover = attempt("ESA WorldCover", lambda: imagery.fetch_landcover(city, grid, sources))
+        if landcover:
+            record(["impervious_pct"], landcover)
+            ndvi = attempt("Sentinel-2", lambda: imagery.fetch_ndvi(session, city, grid, sources, options["sentinel2"]))
+            if ndvi:
+                threshold = options["canopy_ndvi_threshold"]
+                record(["ndvi_mean"], ndvi)
+                record(["canopy_cover_pct"], ndvi, note=f"Share of land with NDVI of {threshold} or more. {ndvi['note']}")
+            lst = attempt(
+                "Landsat", lambda: imagery.fetch_lst(session, city, boundary, grid, sources, options["landsat"])
+            )
+            if lst:
+                record(["lst_celsius", "uhi_anomaly_delta_t"], lst)
+
+    inputs = ["uhi_anomaly_delta_t", "population_density", "canopy_cover_pct"]
+    if all(name in provenance for name in inputs):
+        record(
+            ["priority_planting_score"],
+            {"source": "Calculated from Landsat, IBGE and Sentinel-2"},
+            spatial_resolution="H3 cell",
+            note="Heat above the city mean x population density x land without canopy. 100 is the highest cell.",
+        )
+
+    if not offline and (lost := lost_metrics(city, provenance)):
+        raise SystemExit(
+            f"{city.id}: no real data for {', '.join(lost)}, which is already published, so nothing was changed. "
+            "Try again later, or pass --offline to rebuild from sample data."
+        )
+
+    rasters = {"ndvi.tif": "ndvi_mean", "lst.tif": "lst_celsius", "landcover.tif": "impervious_pct"}
+    for name, metric in rasters.items():
+        if metric not in provenance:
+            (city.raw_dir / name).unlink(missing_ok=True)
     for stale in city.raw_dir.glob("*.parquet"):
         stale.unlink()
     for name, layer in layers.items():
         layer.to_parquet(city.raw_dir / f"{name}.parquet")
         log.info("%s: %d features", name, len(layer))
     write_json(city.raw_dir / "provenance.json", provenance)
-    if is_fixture:
+    if provenance["street_arborization_pct"]["is_fixture"]:
         log.warning("%s: street_arborization_pct is SAMPLE DATA", city.name)
 
 
@@ -392,7 +472,7 @@ def main() -> None:
     config = load_config()
     for city in select_cities(config, args.city):
         log.info("== %s ==", city.name)
-        fetch_city(city, config["sources"], args.offline)
+        fetch_city(city, config, args.offline)
 
 
 if __name__ == "__main__":

@@ -1,21 +1,37 @@
 """Step 2: tessellate each city into H3 cells and join the sources onto them.
 
 Writes etl/data/grid/<city>/cells.parquet with every H3CellMetrics field. Metrics whose source is
-not ingested yet are null.
+unavailable, or not ingested yet, are null.
 
 Usage: python etl/scripts/02_build_h3_grid.py [--city ID]
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 import geopandas as gpd
 import h3
 import numpy as np
 import pandas as pd
+import rasterio
 import shapely
+from rasterio.features import rasterize
 
 from common import IDENTITY_FIELDS, METRIC_FIELDS, WGS84, City, load_config, log, parse_args, select_cities, slugify
+from imagery import WORLDCOVER_BUILT, WORLDCOVER_WATER
 
+DECIMALS = {
+    "tree_count_osm": 0,
+    "street_arborization_pct": 1,
+    "ndvi_mean": 3,
+    "canopy_cover_pct": 1,
+    "lst_celsius": 1,
+    "uhi_anomaly_delta_t": 1,
+    "impervious_pct": 1,
+    "population_density": 0,
+    "priority_planting_score": 1,
+}
 MIN_CELL_OVERLAP = 0.05  # drop boundary slivers that barely touch the municipality
 
 
@@ -35,21 +51,105 @@ def tessellate(boundary: gpd.GeoDataFrame, resolution: int, epsg: int) -> gpd.Ge
     return grid[share >= MIN_CELL_OVERLAP].reset_index(drop=True)
 
 
-def interpolate_tracts(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, epsg: int, min_faces: float) -> pd.DataFrame:
-    """Area-weight block-face counts from tracts onto cells, then take the ratio.
+def spread_counts(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, columns: list[str], epsg: int) -> pd.DataFrame:
+    """Share tract counts out to the cells they overlap, in proportion to area.
 
-    Summing counts before dividing keeps the percentage weighted by faces, not by tract.
+    Tracts where any of the columns is unknown are left out.
     """
-    columns = ["faces_with_trees", "faces_total"]
-    known = tracts.dropna(subset=columns).to_crs(epsg)
+    known = tracts.dropna(subset=columns)[[*columns, "geometry"]].to_crs(epsg)
     known = known.assign(tract_area=known.area)
     pieces = gpd.overlay(grid[["h3_index", "geometry"]].to_crs(epsg), known, how="intersection", keep_geom_type=True)
     weight = pieces.area / pieces["tract_area"]
     sums = pieces[columns].mul(weight, axis=0).groupby(pieces["h3_index"]).sum()
-    sums = sums.reindex(grid["h3_index"], fill_value=0.0)
+    return sums.reindex(grid["h3_index"], fill_value=0.0).reset_index(drop=True)
+
+
+def street_arborization(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, epsg: int, min_faces: float) -> pd.Series:
+    """Percentage of block faces with trees. Summing before dividing weights it by faces, not tracts."""
+    sums = spread_counts(grid, tracts, ["faces_with_trees", "faces_total"], epsg)
     enough = sums["faces_total"] >= min_faces
-    ratio = 100 * sums["faces_with_trees"] / sums["faces_total"].where(enough)
-    return pd.DataFrame({"street_arborization_pct": ratio.clip(0, 100).round(1)}).reset_index(drop=True)
+    return (100 * sums["faces_with_trees"] / sums["faces_total"].where(enough)).clip(0, 100)
+
+
+def population_density(
+    grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame, epsg: int
+) -> pd.Series:
+    """Inhabitants per km² of the part of each cell inside the municipality."""
+    if tracts["population"].isna().all():
+        return pd.Series(np.nan, index=grid.index)
+    area_km2 = grid.to_crs(epsg).intersection(boundary.to_crs(epsg).union_all()).area / 1e6
+    return spread_counts(grid, tracts, ["population"], epsg)["population"] / area_km2
+
+
+def count_trees(grid: gpd.GeoDataFrame, trees: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame, resolution: int) -> pd.Series:
+    """Mapped trees per cell. Null everywhere if the city has none, because that means "not mapped"."""
+    inside = trees[trees.within(boundary.union_all())]
+    if inside.empty:
+        return pd.Series(np.nan, index=grid.index)
+    cells = pd.Series([h3.latlng_to_cell(p.y, p.x, resolution) for p in inside.geometry], dtype=object)
+    return grid["h3_index"].map(cells.value_counts()).fillna(0)
+
+
+class LandPixels:
+    """Averages raster pixels over cells, counting only dry land inside the municipality."""
+
+    def __init__(self, city: City, boundary: gpd.GeoDataFrame, min_land_share: float):
+        self.city, self.min_land_share = city, min_land_share
+        self.boundary = boundary.to_crs(city.epsg)
+
+    def load(self, name: str) -> tuple[np.ndarray, rasterio.Affine] | None:
+        path = self.city.raw_dir / name
+        if not path.exists():
+            return None
+        with rasterio.open(path) as dataset:
+            return dataset.read(1), dataset.transform
+
+    def cell_means(
+        self, grid: gpd.GeoDataFrame, layers: dict[str, np.ndarray], land: np.ndarray, transform: rasterio.Affine
+    ) -> pd.DataFrame:
+        """Mean of each layer per cell, null where too little of the cell is land."""
+        shapes = ((shape, number) for number, shape in enumerate(grid.to_crs(self.city.epsg).geometry, start=1))
+        owner = rasterize(shapes, out_shape=land.shape, transform=transform, dtype="int32")
+        full = np.bincount(owner.ravel(), minlength=len(grid) + 1)[1:]
+        means = {}
+        for name, values in layers.items():
+            valid = land & (owner > 0) & np.isfinite(values)
+            count = np.bincount(owner[valid], minlength=len(grid) + 1)[1:]
+            total = np.bincount(owner[valid], weights=values[valid], minlength=len(grid) + 1)[1:]
+            enough = (count > 0) & (count >= self.min_land_share * full)
+            means[name] = np.divide(total, count, out=np.full(len(grid), np.nan), where=enough)
+        return pd.DataFrame(means, index=grid.index)
+
+    def inside(self, shape: tuple[int, int], transform: rasterio.Affine) -> np.ndarray:
+        return rasterize(self.boundary.geometry, out_shape=shape, transform=transform, dtype="uint8").astype(bool)
+
+    def metrics(self, grid: gpd.GeoDataFrame, canopy_ndvi: float) -> pd.DataFrame:
+        result = pd.DataFrame(index=grid.index)
+        landcover = self.load("landcover.tif")
+        if landcover is None:
+            return result
+        classes, transform = landcover
+        land = self.inside(classes.shape, transform) & (classes != 0) & (classes != WORLDCOVER_WATER)
+
+        fine = {"impervious_pct": 100.0 * (classes == WORLDCOVER_BUILT)}
+        if (ndvi := self.load("ndvi.tif")) is not None:
+            fine["ndvi_mean"] = ndvi[0]
+            fine["canopy_cover_pct"] = np.where(np.isfinite(ndvi[0]), 100.0 * (ndvi[0] >= canopy_ndvi), np.nan)
+        result = result.join(self.cell_means(grid, fine, land, transform))
+
+        if (lst := self.load("lst.tif")) is not None:
+            celsius, transform = lst
+            inside = self.inside(celsius.shape, transform)
+            result = result.join(self.cell_means(grid, {"lst_celsius": celsius}, inside, transform))
+            result["uhi_anomaly_delta_t"] = result["lst_celsius"] - np.nanmean(celsius[inside])
+        return result
+
+
+def priority_score(cells: pd.DataFrame) -> pd.Series:
+    """Heat above the city mean x population density x share without canopy, scaled so the top cell is 100."""
+    heat = cells["uhi_anomaly_delta_t"].clip(lower=0)
+    product = heat * cells["population_density"] * (1 - cells["canopy_cover_pct"] / 100)
+    return 100 * product / product.max()
 
 
 def name_neighborhoods(
@@ -72,31 +172,35 @@ def name_neighborhoods(
     return names.fillna("Unnamed area")
 
 
-def build_city(city: City, resolutions: list[int], min_faces: float) -> None:
+def build_city(city: City, config: dict[str, Any]) -> None:
     def layer(name: str) -> gpd.GeoDataFrame | None:
         path = city.raw_dir / f"{name}.parquet"
         return gpd.read_parquet(path) if path.exists() else None
 
-    boundary, tracts, places = layer("boundary"), layer("tracts"), layer("places")
+    boundary, tracts, places, trees = layer("boundary"), layer("tracts"), layer("places"), layer("trees")
     if boundary is None or tracts is None:
         raise SystemExit(f"{city.id}: run 01_fetch_sources.py first")
+    pixels = LandPixels(city, boundary, config["min_land_share"])
 
     grids = []
-    for resolution in resolutions:
+    for resolution in (level["resolution"] for level in config["grid"]):
         grid = tessellate(boundary, resolution, city.epsg)
         grid["neighborhood_name"] = name_neighborhoods(grid, tracts, places, boundary, city.epsg)
         grid["neighborhood_id"] = grid["neighborhood_name"].map(slugify)
-        grid = grid.join(interpolate_tracts(grid, tracts, city.epsg, min_faces))
-        log.info(
-            "res %d: %d cells, %d with street-tree data",
-            resolution, len(grid), grid["street_arborization_pct"].notna().sum(),
-        )  # fmt: skip
+        grid["street_arborization_pct"] = street_arborization(grid, tracts, city.epsg, config["min_block_faces"])
+        grid["population_density"] = population_density(grid, tracts, boundary, city.epsg)
+        if trees is not None:
+            grid["tree_count_osm"] = count_trees(grid, trees, boundary, resolution)
+        grid = grid.join(pixels.metrics(grid, config["imagery"]["canopy_ndvi_threshold"]))
+        for field in METRIC_FIELDS:
+            if field not in grid:
+                grid[field] = np.nan
+        grid["priority_planting_score"] = priority_score(grid)
+        counts = grid[METRIC_FIELDS].notna().sum()
+        log.info("res %d: %d cells; with data: %s", resolution, len(grid), counts[counts > 0].to_dict())
         grids.append(grid)
 
-    cells = pd.concat(grids, ignore_index=True)
-    for field in METRIC_FIELDS:
-        if field not in cells:
-            cells[field] = np.nan
+    cells = pd.concat(grids, ignore_index=True).round(DECIMALS)
     city.grid_dir.mkdir(parents=True, exist_ok=True)
     cells[[*IDENTITY_FIELDS, *METRIC_FIELDS, "geometry"]].to_parquet(city.grid_dir / "cells.parquet")
 
@@ -106,7 +210,7 @@ def main() -> None:
     config = load_config()
     for city in select_cities(config, args.city):
         log.info("== %s ==", city.name)
-        build_city(city, [g["resolution"] for g in config["grid"]], config["min_block_faces"])
+        build_city(city, config)
 
 
 if __name__ == "__main__":
