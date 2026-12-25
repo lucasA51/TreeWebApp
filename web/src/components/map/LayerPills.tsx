@@ -4,7 +4,7 @@ import { HEX_LAYERS, isAvailable, TREES_LAYER } from "@/components/map/layers";
 import { useMapStore } from "@/store/useMapStore";
 
 const pill =
-  "flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-edge bg-panel px-3.5 text-sm text-soft shadow-float aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-medium aria-pressed:text-surface";
+  "flex h-11 shrink-0 snap-start items-center gap-1.5 rounded-full border border-edge bg-panel px-4 text-sm text-soft shadow-float aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-medium aria-pressed:text-surface";
 
 /** Quick switches over the map on phones. The Layers panel can also combine and fade layers. */
 export function LayerPills() {
@@ -14,8 +14,13 @@ export function LayerPills() {
   const { setNeighborhood, switchToLayer, updateLayer } = useMapStore.getState();
 
   return (
-    <div role="group" aria-label="Map filters" className="flex w-full gap-2 overflow-x-auto px-3 pb-3 [scrollbar-width:none]">
-      <div className="flex h-11 shrink-0 items-center rounded-full border border-edge bg-panel px-3.5 text-ink shadow-float">
+    <div
+      role="group"
+      aria-label="Map filters"
+      // The row fades at its right edge, where more pills follow.
+      className="flex w-full snap-x scroll-px-3 gap-2 overflow-x-auto px-3 pb-3 [mask-image:linear-gradient(to_right,#000_calc(100%-1.25rem),transparent)] [scrollbar-width:none]"
+    >
+      <div className="flex h-11 shrink-0 items-center rounded-full border border-edge bg-panel px-4 text-ink shadow-float">
         <CitySwitcher className="font-semibold" />
       </div>
       {neighborhood && (

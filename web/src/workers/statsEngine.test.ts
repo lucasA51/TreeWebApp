@@ -2,7 +2,7 @@ import { cellToLatLng, latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 import { correlate, ranks } from "@/lib/stats";
 import type { H3CellRecord } from "@/types/spatial";
-import { StatsEngine } from "@/workers/statsEngine";
+import { type ScopeQuery, StatsEngine } from "@/workers/statsEngine";
 
 const X = [0, 0, 5, 12, 12, 30, 55, 80, 80, 100];
 const Y = [6.1, 4.8, 5.2, 4.8, 3.0, 2.2, 2.9, -1.5, 0.4, -3.3];
@@ -41,8 +41,8 @@ describe("StatsEngine", () => {
     at(10.15, 20.15, 9, "b", null, 2),
   ];
   const engine = new StatsEngine();
-  engine.load(cells);
-  const everywhere = { bounds: [19, 9, 21, 11] as [number, number, number, number], resolution: 9 as const, neighborhoodId: null, selectedIds: new Set<string>() };
+  engine.load(cells, { canopy_cover_pct: [40, 80], uhi_anomaly_delta_t: [-1, 1] });
+  const everywhere: ScopeQuery = { bounds: [19, 9, 21, 11], resolution: 9, neighborhoodId: null, selectedIds: new Set(), colorBy: null };
 
   it("keeps the cells of one resolution that have both values", () => {
     const view = engine.query(everywhere);
@@ -61,6 +61,23 @@ describe("StatsEngine", () => {
     const bounds: [number, number, number, number] = [lng - 0.01, lat - 0.01, lng + 0.01, lat + 0.01];
     expect(engine.query({ ...everywhere, bounds }).ids).toEqual([cells[1]!.h3_index]);
     expect(engine.query({ ...everywhere, bounds, resolution: 8, neighborhoodId: "b" }).ids).toEqual([cells[2]!.h3_index]);
+  });
+
+  it("takes the cell under the middle of a view that holds no cell's center", () => {
+    const [lat, lng] = cellToLatLng(cells[1]!.h3_index);
+    const view = engine.query({ ...everywhere, bounds: [lng + 0.0002, lat + 0.0002, lng + 0.0004, lat + 0.0004] });
+    expect(view.cellCount).toBe(1);
+    expect(view.averages).toEqual({ canopy_cover_pct: 50, uhi_anomaly_delta_t: 1, priority_planting_score: null });
+  });
+
+  it("sorts the cells by their color class on the map", () => {
+    // The classes are 6, 7 and 2 in the order of `cells`: a value on a limit belongs to the third above it.
+    const { ids, points, classStarts } = engine.query({ ...everywhere, colorBy: "bivariate" });
+    expect(ids).toEqual([2, 0, 1].map((i) => cells[i]!.h3_index));
+    expect([...points]).toEqual([90, -4, 10, 5, 50, 1]);
+    expect(classStarts).toEqual([0, 0, 0, 1, 1, 1, 1, 2, 3, 3, 3]);
+    // Without a layer, every cell is in the last class.
+    expect(engine.query(everywhere).classStarts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3]);
   });
 
   it("reports the selected cells apart", () => {

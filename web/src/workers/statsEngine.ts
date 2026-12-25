@@ -1,4 +1,5 @@
-import { cellToLatLng } from "h3-js";
+import { cellToLatLng, latLngToCell } from "h3-js";
+import { HEX_LAYERS, type HexLayerId, type TercileBreaks } from "@/components/map/layers";
 import { type Correlation, correlate } from "@/lib/stats";
 import type { Bounds, H3CellRecord } from "@/types/spatial";
 
@@ -11,7 +12,12 @@ export interface ScopeQuery {
   /** When set, the scope is this neighborhood's finest cells instead of the cells in view. */
   neighborhoodId: string | null;
   selectedIds: ReadonlySet<string>;
+  /** The layer whose colors the points take. */
+  colorBy: HexLayerId | null;
 }
+
+/** The class of the points without a color, after the nine of `HexLayer.classColors`. */
+export const NO_CLASS = 9;
 
 /** The metrics averaged for the headline figures. */
 export const SUMMARY_METRICS = [X_METRIC, Y_METRIC, "priority_planting_score"] as const;
@@ -22,8 +28,11 @@ export interface ScopeView {
   cellCount: number;
   /** Each over the cells that have a value. */
   averages: Averages;
-  /** The cells in scope that have both x and y. */
+  colorBy: HexLayerId | null;
+  /** The cells in scope that have both x and y, sorted by color class. */
   ids: string[];
+  /** Where each class starts in `ids`, from 0 to `NO_CLASS`, and then where the last one ends. */
+  classStarts: number[];
   /** x and y of each cell in `ids`, alternating. */
   points: Float64Array<ArrayBuffer>;
   stats: Correlation | null;
@@ -44,10 +53,14 @@ interface Point {
   id: string;
   x: number;
   y: number;
+  cls: number;
 }
 
-function toPoints(cells: LocatedCell[]): Point[] {
-  return cells.flatMap(({ cell: { h3_index: id, [X_METRIC]: x, [Y_METRIC]: y } }) => (x === null || y === null ? [] : [{ id, x, y }]));
+function toPoints(cells: LocatedCell[], classOf: (cell: H3CellRecord) => number | null = () => null): Point[] {
+  return cells.flatMap(({ cell }) => {
+    const { h3_index: id, [X_METRIC]: x, [Y_METRIC]: y } = cell;
+    return x === null || y === null ? [] : [{ id, x, y, cls: classOf(cell) ?? NO_CLASS }];
+  });
 }
 
 function summarize(cells: Point[]) {
@@ -74,8 +87,10 @@ export class StatsEngine {
   private cells: LocatedCell[] = [];
   private finest = 0;
   private yRange: [number, number] = [0, 0];
+  private breaks: TercileBreaks = {};
 
-  load(records: H3CellRecord[]): void {
+  load(records: H3CellRecord[], breaks: TercileBreaks): void {
+    this.breaks = breaks;
     this.cells = records.map((cell) => {
       const [lat, lng] = cellToLatLng(cell.h3_index);
       return { cell, lng, lat };
@@ -85,11 +100,16 @@ export class StatsEngine {
   }
 
   private inScope({ bounds: [west, south, east, north], resolution, neighborhoodId }: ScopeQuery): LocatedCell[] {
-    return this.cells.filter(({ cell, lng, lat }) =>
-      neighborhoodId === null
-        ? cell.resolution === resolution && lng >= west && lng <= east && lat >= south && lat <= north
-        : cell.resolution === this.finest && cell.neighborhood_id === neighborhoodId,
+    if (neighborhoodId !== null) {
+      return this.cells.filter(({ cell }) => cell.resolution === this.finest && cell.neighborhood_id === neighborhoodId);
+    }
+    const inView = this.cells.filter(
+      ({ cell, lng, lat }) => cell.resolution === resolution && lng >= west && lng <= east && lat >= south && lat <= north,
     );
+    if (inView.length > 0) return inView;
+    // Zoomed in until one hexagon fills the screen: its center can be outside, so take the one under the middle.
+    const middle = latLngToCell((south + north) / 2, (west + east) / 2, resolution);
+    return this.cells.filter(({ cell }) => cell.h3_index === middle);
   }
 
   cellIds(query: ScopeQuery): string[] {
@@ -98,13 +118,18 @@ export class StatsEngine {
 
   query(query: ScopeQuery): ScopeView {
     const cells = this.inScope(query);
-    const points = toPoints(cells);
+    const layer = HEX_LAYERS.find(({ id }) => id === query.colorBy);
+    const points = toPoints(cells, layer && ((cell) => layer.classOf(cell, this.breaks))).sort((a, b) => a.cls - b.cls);
+    const classStarts = [0];
+    for (let cls = 0; cls <= NO_CLASS; cls++) classStarts.push(classStarts[cls]! + points.filter((point) => point.cls === cls).length);
     const all = summarize(points);
     const selected = summarize(points.filter(({ id }) => query.selectedIds.has(id)));
     return {
       cellCount: cells.length,
       averages: Object.fromEntries(SUMMARY_METRICS.map((metric) => [metric, average(cells, metric)])) as Averages,
+      colorBy: query.colorBy,
       ids: points.map(({ id }) => id),
+      classStarts,
       points: all.points,
       stats: all.stats,
       selectedPoints: selected.points,
