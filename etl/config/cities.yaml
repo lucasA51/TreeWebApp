@@ -34,6 +34,9 @@ climate: { first_year: 2016, last_year: 2025 }
 # A cell with fewer block faces than this gets null, not an unstable percentage.
 min_block_faces: 3
 
+# Share of block faces with trees that a neighborhood's gap is measured against.
+arborization_target_pct: 65
+
 # A cell needs at least this share of dry land inside the municipality to get satellite metrics.
 min_land_share: 0.2
 

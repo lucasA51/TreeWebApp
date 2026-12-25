@@ -1,12 +1,13 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Pin } from "lucide-react";
 import { CanopyHeatScatter } from "@/components/charts/CanopyHeatScatter";
-import { SeasonalClimate } from "@/components/charts/SeasonalClimate";
+import { DownloadCells } from "@/components/panels/DownloadCells";
+import { NeighborhoodSelect } from "@/components/panels/NeighborhoodSelect";
 import { type Correlation, MIN_POINTS } from "@/lib/stats";
 import { useMapStore } from "@/store/useMapStore";
-import type { CorrelationView } from "@/workers/statsEngine";
-import { useCorrelation } from "@/workers/useCorrelation";
+import type { ScopeView } from "@/workers/statsEngine";
+import type { Scope } from "@/workers/useScope";
 
 const decimal = (value: number) => value.toFixed(2).replace("-", "−");
 
@@ -22,69 +23,64 @@ function describe({ n, pearson, slope }: Correlation): string {
   return `A ${strength} link: each 10 points more canopy goes with ground ${change} °C ${slope < 0 ? "cooler" : "hotter"}.`;
 }
 
-export default function AnalyticsPanel({ onClose }: { onClose: () => void }) {
-  const view = useCorrelation();
-  const cityData = useMapStore((state) => state.cityData);
-  const climate = useMapStore((state) => state.climate);
+/** How canopy relates to ground temperature in the current scope. */
+export function HeatPanel({ scope: { view, listCells } }: { scope: Scope }) {
   const neighborhoodId = useMapStore((state) => state.neighborhoodId);
+  const isPinned = useMapStore(({ pins }) => neighborhoodId !== null && pins.includes(neighborhoodId));
   const selectedCount = useMapStore((state) => state.selectedIds.size);
-  const { setNeighborhood, setSelected } = useMapStore.getState();
+  const { setNeighborhood, setSelected, togglePin } = useMapStore.getState();
 
   return (
-    <>
-      <section aria-label="Canopy and heat" className="px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">Canopy and ground temperature</h2>
-          <button type="button" onClick={onClose} aria-label="Close charts" className="-m-2 p-3 text-muted hover:text-ink lg:hidden">
-            <X aria-hidden className="size-4" />
-          </button>
-        </div>
-        <label className="mt-2 flex items-center gap-2 text-xs text-muted">
-          Area
-          <select
-            value={neighborhoodId ?? ""}
-            onChange={(event) => setNeighborhood(event.target.value || null)}
-            className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 text-sm text-ink"
+    <section aria-label="Canopy and ground temperature" className="px-4 py-3">
+      <h2 className="text-sm font-semibold text-ink">Canopy and ground temperature</h2>
+      <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+        <NeighborhoodSelect label="Area" emptyLabel="What the map shows" value={neighborhoodId} onChange={setNeighborhood} />
+        {neighborhoodId && (
+          <button
+            type="button"
+            aria-pressed={isPinned}
+            onClick={() => togglePin(neighborhoodId)}
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-ink aria-pressed:border-accent aria-pressed:bg-accent/25 lg:h-9"
           >
-            <option value="">What the map shows</option>
-            {cityData?.neighborhoods.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {view && (
-          <>
-            <p className="mt-3 min-h-10 text-sm text-ink">
-              {view.stats
-                ? describe(view.stats)
-                : `Too few hexagons with data here. A correlation needs at least ${MIN_POINTS}, so try zooming or another area.`}
-            </p>
-            <StatsTable view={view} />
-            <CanopyHeatScatter view={view} />
-            <div className="mt-1 flex min-h-9 items-center justify-between gap-2 text-xs text-muted">
-              {selectedCount === 0 ? (
-                "Or pick hexagons on the map."
-              ) : (
-                <>
-                  <span>{selectionText(selectedCount, view.selectedPoints.length / 2)}</span>
-                  <button type="button" onClick={() => setSelected([])} className="h-9 shrink-0 rounded-lg border border-line px-2.5 text-ink">
-                    Clear selection
-                  </button>
-                </>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-muted">
-              Each point is one hexagon. Neighboring hexagons resemble each other, so this describes a pattern. It does not prove that trees
-              alone cause it.
-            </p>
-          </>
+            <Pin aria-hidden className="size-3.5" />
+            Compare
+          </button>
         )}
-      </section>
-      {climate && <SeasonalClimate climate={climate} />}
-    </>
+      </div>
+
+      {view && (
+        <>
+          <p className="mt-3 min-h-10 text-sm text-ink">
+            {view.stats
+              ? describe(view.stats)
+              : `Too few hexagons with data here. A correlation needs at least ${MIN_POINTS}, so try zooming or another area.`}
+          </p>
+          <StatsTable view={view} />
+          <CanopyHeatScatter view={view} />
+          <div className="mt-1 flex min-h-11 items-center justify-between gap-2 text-xs text-muted lg:min-h-9">
+            {selectedCount === 0 ? (
+              "Or pick hexagons on the map."
+            ) : (
+              <>
+                <span>{selectionText(selectedCount, view.selectedPoints.length / 2)}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelected([])}
+                  className="h-11 shrink-0 rounded-lg border border-line px-2.5 text-ink lg:h-9"
+                >
+                  Clear selection
+                </button>
+              </>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            Each point is one hexagon. Neighboring hexagons resemble each other, so this describes a pattern. It does not prove that trees
+            alone cause it.
+          </p>
+          <DownloadCells count={selectedCount || view.cellCount} isSelection={selectedCount > 0} listCells={listCells} />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -93,7 +89,7 @@ function selectionText(selected: number, plotted: number): string {
   return plotted === selected ? `${selected} ${noun} selected` : `${selected} ${noun} selected, ${plotted} of them plotted here`;
 }
 
-function StatsTable({ view }: { view: CorrelationView }) {
+function StatsTable({ view }: { view: ScopeView }) {
   const rows = [
     { label: "All", swatch: "bg-[#9085e9]", count: view.ids.length, stats: view.stats },
     // Always there, so that the plot does not move while an area is drawn on it.

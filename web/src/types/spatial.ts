@@ -69,6 +69,29 @@ export interface MetricsFile {
   };
 }
 
+/** Averages over the finest cells of one neighborhood. Null where none of them has a value. */
+export interface NeighborhoodSummary {
+  id: string;
+  name: string;
+  cell_count: number;
+  population: number | null;
+  canopy_cover_pct: number | null;
+  uhi_anomaly_delta_t: number | null;
+  street_arborization_pct: number | null; // over all block faces of the neighborhood
+  arborization_gap_pct: number | null; // points below arborization_target_pct, or 0
+  priority_planting_score: number | null;
+  top_priority_cells: string[]; // highest first
+}
+
+/** <city>_neighborhoods.json. */
+export interface NeighborhoodsFile {
+  schema_version: 2;
+  city_id: string;
+  resolution: H3CellMetrics["resolution"];
+  arborization_target_pct: number;
+  neighborhoods: NeighborhoodSummary[];
+}
+
 /** Each value describes one month. "max" is the mean of that month's daily maxima. */
 export interface ClimateValues {
   temperature_c: number;

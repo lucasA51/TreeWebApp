@@ -1,9 +1,12 @@
+import type { FeatureCollection, Polygon } from "geojson";
+import { latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 import { decodeMetrics, gridLevelAt } from "@/lib/data";
 import { BIVARIATE, bivariateColor, RAMPS, rampColor } from "@/components/map/colorScale";
 import { HEX_LAYERS } from "@/components/map/layers";
+import { exportCells } from "@/lib/exportCells";
 import { pointsInArea } from "@/lib/geometry";
-import type { GridLevel, MetricsFile } from "@/types/spatial";
+import type { GridLevel, MetricsFile, Provenance } from "@/types/spatial";
 
 const file: MetricsFile = {
   schema_version: 2,
@@ -23,8 +26,7 @@ const file: MetricsFile = {
 
 describe("decodeMetrics", () => {
   it("keeps zero distinct from missing, and reads absent columns as null", () => {
-    const { cells, neighborhoods } = decodeMetrics(file);
-    expect(neighborhoods).toEqual([{ id: "x", name: "X" }, { id: "y", name: "Y" }]);
+    const { cells } = decodeMetrics(file);
     expect(cells.get("a")).toMatchObject({ resolution: 8, street_arborization_pct: 0, lst_celsius: null });
     expect(cells.get("b")?.street_arborization_pct).toBeNull();
   });
@@ -71,5 +73,33 @@ describe("pointsInArea", () => {
   it("finds the points inside a concave lasso", () => {
     const corners = [[0, 9], [100, 9], [100, -9], [80, -9], [80, 3], [0, 3]] as const;
     expect(pointsInArea(points, { type: "polygon", corners })).toEqual([0, 2]);
+  });
+});
+
+describe("exportCells", () => {
+  const id = latLngToCell(10, 20, 9);
+  const data = decodeMetrics({
+    ...file,
+    columns: { h3_index: [id], resolution: [9], neighborhood_id: ["x"], neighborhood_name: ['=Vila "São, João"'], street_arborization_pct: [null] },
+  });
+
+  it("writes CSV with accents, quoting, blanks for missing values and no live formulas", () => {
+    const { name, content } = exportCells([id, "unknown"], data, "csv");
+    const [header, row, end] = content.split("\r\n");
+    expect(name).toBe("test_hexagons.csv");
+    expect(header).toBe("\uFEFFh3_index,resolution,neighborhood_id,neighborhood_name,street_arborization_pct,center_lng,center_lat");
+    expect(row).toMatch(new RegExp(`^${id},9,x,"'=Vila ""São, João""",,20\\.\\d+,(9|10)\\.\\d+$`));
+    expect(end).toBe("");
+  });
+
+  it("writes closed GeoJSON polygons, and says when a metric is sample data", () => {
+    const provenance = { street_arborization_pct: { is_fixture: true } as Provenance };
+    const { name, content } = exportCells([id], { ...data, metrics: { ...data.metrics, provenance } }, "geojson");
+    const { features } = JSON.parse(content) as FeatureCollection<Polygon>;
+    const ring = features[0]!.geometry.coordinates[0]!;
+    expect(name).toBe("test_hexagons_sample-data.geojson");
+    expect(ring).toHaveLength(7);
+    expect(ring[0]).toEqual(ring[6]);
+    expect(features[0]!.properties).toMatchObject({ h3_index: id, street_arborization_pct: null });
   });
 });

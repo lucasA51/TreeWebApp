@@ -1,7 +1,7 @@
 """Step 2: tessellate each city into H3 cells and join the sources onto them.
 
-Writes etl/data/grid/<city>/cells.parquet with every H3CellMetrics field. Metrics whose source is
-unavailable, or not ingested yet, are null.
+Writes etl/data/grid/<city>/cells.parquet with every H3CellMetrics field, and the counts that weight
+averages over cells. Metrics whose source is unavailable, or not ingested yet, are null.
 
 Usage: python etl/scripts/02_build_h3_grid.py [--city ID]
 """
@@ -18,7 +18,18 @@ import rasterio
 import shapely
 from rasterio.features import rasterize
 
-from common import IDENTITY_FIELDS, METRIC_FIELDS, WGS84, City, load_config, log, parse_args, select_cities, slugify
+from common import (
+    IDENTITY_FIELDS,
+    METRIC_FIELDS,
+    WEIGHT_FIELDS,
+    WGS84,
+    City,
+    load_config,
+    log,
+    parse_args,
+    select_cities,
+    slugify,
+)
 from imagery import WORLDCOVER_BUILT, WORLDCOVER_WATER
 
 DECIMALS = {
@@ -64,21 +75,24 @@ def spread_counts(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, columns: lis
     return sums.reindex(grid["h3_index"], fill_value=0.0).reset_index(drop=True)
 
 
-def street_arborization(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, epsg: int, min_faces: float) -> pd.Series:
-    """Percentage of block faces with trees. Summing before dividing weights it by faces, not tracts."""
+def street_arborization(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, epsg: int, min_faces: float) -> pd.DataFrame:
+    """Percentage of block faces with trees, and the number of faces it is based on.
+
+    Summing before dividing weights the percentage by faces, not tracts.
+    """
     sums = spread_counts(grid, tracts, ["faces_with_trees", "faces_total"], epsg)
-    enough = sums["faces_total"] >= min_faces
-    return (100 * sums["faces_with_trees"] / sums["faces_total"].where(enough)).clip(0, 100)
+    faces = sums["faces_total"].where(sums["faces_total"] >= min_faces)
+    percent = (100 * sums["faces_with_trees"] / faces).clip(0, 100)
+    return pd.DataFrame({"street_arborization_pct": percent, "block_faces": faces})
 
 
-def population_density(
-    grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame, epsg: int
-) -> pd.Series:
-    """Inhabitants per km² of the part of each cell inside the municipality."""
+def population(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame, epsg: int) -> pd.DataFrame:
+    """Inhabitants, and inhabitants per km² of the part of each cell inside the municipality."""
     if tracts["population"].isna().all():
-        return pd.Series(np.nan, index=grid.index)
+        return pd.DataFrame(np.nan, index=grid.index, columns=["population", "population_density"])
     area_km2 = grid.to_crs(epsg).intersection(boundary.to_crs(epsg).union_all()).area / 1e6
-    return spread_counts(grid, tracts, ["population"], epsg)["population"] / area_km2
+    people = spread_counts(grid, tracts, ["population"], epsg)["population"]
+    return pd.DataFrame({"population": people, "population_density": people / area_km2})
 
 
 def count_trees(grid: gpd.GeoDataFrame, trees: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame, resolution: int) -> pd.Series:
@@ -187,8 +201,8 @@ def build_city(city: City, config: dict[str, Any]) -> None:
         grid = tessellate(boundary, resolution, city.epsg)
         grid["neighborhood_name"] = name_neighborhoods(grid, tracts, places, boundary, city.epsg)
         grid["neighborhood_id"] = grid["neighborhood_name"].map(slugify)
-        grid["street_arborization_pct"] = street_arborization(grid, tracts, city.epsg, config["min_block_faces"])
-        grid["population_density"] = population_density(grid, tracts, boundary, city.epsg)
+        grid = grid.join(street_arborization(grid, tracts, city.epsg, config["min_block_faces"]))
+        grid = grid.join(population(grid, tracts, boundary, city.epsg))
         if trees is not None:
             grid["tree_count_osm"] = count_trees(grid, trees, boundary, resolution)
         grid = grid.join(pixels.metrics(grid, config["imagery"]["canopy_ndvi_threshold"]))
@@ -202,7 +216,7 @@ def build_city(city: City, config: dict[str, Any]) -> None:
 
     cells = pd.concat(grids, ignore_index=True).round(DECIMALS)
     city.grid_dir.mkdir(parents=True, exist_ok=True)
-    cells[[*IDENTITY_FIELDS, *METRIC_FIELDS, "geometry"]].to_parquet(city.grid_dir / "cells.parquet")
+    cells[[*IDENTITY_FIELDS, *METRIC_FIELDS, *WEIGHT_FIELDS, "geometry"]].to_parquet(city.grid_dir / "cells.parquet")
 
 
 def main() -> None:

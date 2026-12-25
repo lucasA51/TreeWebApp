@@ -1,9 +1,20 @@
-import { wrap } from "comlink";
-import { useEffect, useState } from "react";
+import { type Remote, wrap } from "comlink";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CityData } from "@/lib/data";
 import { useMapStore } from "@/store/useMapStore";
 import type { StatsWorker } from "@/workers/stats.worker";
-import type { CorrelationView } from "@/workers/statsEngine";
+import type { ScopeQuery, ScopeView } from "@/workers/statsEngine";
+
+function currentQuery(): ScopeQuery | null {
+  const { viewport, neighborhoodId, selectedIds } = useMapStore.getState();
+  return viewport && { ...viewport, neighborhoodId, selectedIds };
+}
+
+export interface Scope {
+  view: ScopeView | null;
+  /** Every cell in scope, or the selected cells if there are any. */
+  listCells: () => Promise<string[]>;
+}
 
 /**
  * Statistics for the current scope and selection, recomputed in the worker whenever either changes.
@@ -11,12 +22,14 @@ import type { CorrelationView } from "@/workers/statsEngine";
  * It listens to the store directly, so panning renders the charts once per answer instead of once
  * per map frame. Changes that arrive while the worker is busy collapse into one more query.
  */
-export function useCorrelation(): CorrelationView | null {
-  const [view, setView] = useState<CorrelationView | null>(null);
+export function useScope(): Scope {
+  const [view, setView] = useState<ScopeView | null>(null);
+  const workerRef = useRef<Remote<StatsWorker> | null>(null);
 
   useEffect(() => {
     const worker = new Worker(new URL("./stats.worker.ts", import.meta.url), { type: "module" });
     const stats = wrap<StatsWorker>(worker);
+    workerRef.current = stats;
     let loaded: CityData | null = null;
     let running = false;
     let outdated = false;
@@ -28,13 +41,15 @@ export function useCorrelation(): CorrelationView | null {
       running = true;
       while (outdated && !stopped) {
         outdated = false;
-        const { cityData, viewport, neighborhoodId, selectedIds } = useMapStore.getState();
-        if (!cityData || !viewport) break;
+        const { cityData } = useMapStore.getState();
+        if (!cityData) break;
         if (cityData !== loaded) {
           await stats.load([...cityData.cells.values()]);
           loaded = cityData;
         }
-        const next = await stats.query({ ...viewport, neighborhoodId, selectedIds });
+        const query = currentQuery();
+        if (!query) break;
+        const next = await stats.query(query);
         if (!stopped) setView(next);
       }
       running = false;
@@ -52,10 +67,17 @@ export function useCorrelation(): CorrelationView | null {
     });
     return () => {
       stopped = true;
+      workerRef.current = null;
       unsubscribe();
       worker.terminate();
     };
   }, []);
 
-  return view;
+  const listCells = useCallback(async () => {
+    const query = currentQuery();
+    if (!query || !workerRef.current) return [];
+    return query.selectedIds.size > 0 ? [...query.selectedIds] : workerRef.current.cellIds(query);
+  }, []);
+
+  return { view, listCells };
 }
