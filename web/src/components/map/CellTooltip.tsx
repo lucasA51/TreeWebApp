@@ -1,6 +1,7 @@
 import type { Ref } from "react";
-import { METRIC_DISPLAY } from "@/components/map/colorScale";
+import { HEX_LAYERS, METRIC_TEXT } from "@/components/map/layers";
 import { useMapStore } from "@/store/useMapStore";
+import type { MetricKey } from "@/types/spatial";
 
 const OFFSET = 14;
 
@@ -13,27 +14,36 @@ export function moveTooltip(element: HTMLDivElement | null, x: number, y: number
   element.style.transform = `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`;
 }
 
+/** Shows the metrics of every visible layer for the hovered cell. */
 export function CellTooltip({ ref }: { ref: Ref<HTMLDivElement> }) {
-  const metric = useMapStore((state) => state.activeMetric);
+  const layers = useMapStore((state) => state.layers);
   const cell = useMapStore((state) => (state.hoveredId ? state.cityData?.cells.get(state.hoveredId) : undefined));
-  const isSample = useMapStore((state) => state.cityData?.metrics.provenance[metric]?.is_fixture ?? false);
-  const display = METRIC_DISPLAY[metric];
-  const value = cell?.[metric];
+  const metadata = useMapStore((state) => state.cityData?.metrics);
+  const metrics = new Set<MetricKey>(HEX_LAYERS.filter(({ id }) => layers[id].visible).flatMap((layer) => layer.metrics));
+  const isSample = [...metrics].some((metric) => metadata?.provenance[metric]?.is_fixture);
 
   return (
     <div
       ref={ref}
       role="status"
-      className={`pointer-events-none absolute left-0 top-0 z-10 w-52 rounded-lg border border-line bg-panel px-3 py-2 text-sm shadow-xl will-change-transform ${cell ? "" : "invisible"}`}
+      className={`pointer-events-none absolute left-0 top-0 z-10 w-60 rounded-lg border border-line bg-panel px-3 py-2 text-sm shadow-xl will-change-transform ${cell ? "" : "invisible"}`}
     >
       <p className="truncate font-medium text-ink">{cell?.neighborhood_name ?? "\u00a0"}</p>
-      <p className="mt-1 flex items-baseline gap-1.5">
-        <span className="text-xl font-semibold tabular-nums text-ink">
-          {value == null ? "No data" : `${value.toFixed(1)}${display?.unit ?? ""}`}
-        </span>
-        {isSample && <span className="text-xs text-warn">sample</span>}
-      </p>
-      <p className="text-xs text-muted">{display?.description}</p>
+      <dl className="mt-1 space-y-0.5">
+        {[...metrics].map((metric) => {
+          const text = METRIC_TEXT[metric];
+          const value = cell?.[metric] ?? null;
+          return (
+            text && (
+              <div key={metric} className="flex items-baseline justify-between gap-3">
+                <dt className="text-xs text-muted">{text.label}</dt>
+                <dd className="font-semibold tabular-nums text-ink">{value === null ? "No data" : text.format(value)}</dd>
+              </div>
+            )
+          );
+        })}
+      </dl>
+      {isSample && <p className="mt-1 text-xs text-warn">Includes sample data</p>}
     </div>
   );
 }

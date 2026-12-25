@@ -39,6 +39,10 @@ METRIC_FIELDS = [
 log = logging.getLogger("arbor")
 
 
+class SourceUnavailable(Exception):
+    """A source could not be downloaded. Parsing errors are deliberately not wrapped in this."""
+
+
 @dataclass(frozen=True)
 class City:
     id: str
@@ -50,6 +54,7 @@ class City:
     center: tuple[float, float]
     zoom: float
     bbox: tuple[float, float, float, float]
+    imagery: dict[str, Any]
     fixture: dict[str, float]
 
     @property

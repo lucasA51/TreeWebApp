@@ -1,6 +1,7 @@
 "use client";
 
-import { H3HexagonLayer } from "@deck.gl/geo-layers";
+import { H3HexagonLayer, TileLayer } from "@deck.gl/geo-layers";
+import { ScatterplotLayer } from "@deck.gl/layers";
 import { MapLibreOverlay } from "@deck.gl/maplibre";
 import { addProtocol, type MapMouseEvent, Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -8,9 +9,10 @@ import { latLngToCell } from "h3-js";
 import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CellTooltip, moveTooltip } from "@/components/map/CellTooltip";
-import { METRIC_DISPLAY, metricColor } from "@/components/map/colorScale";
-import { buildMapStyle, CELLS_SOURCE, cellSourceLayer, FIRST_OVERLAY_LAYER } from "@/components/map/mapStyle";
-import { gridLevelAt } from "@/lib/data";
+import { HEX_LAYERS, isAvailable, TREES_LAYER, TREES_MIN_ZOOM } from "@/components/map/layers";
+import { buildMapStyle, CELLS_SOURCE, cellSourceLayer, FIRST_OVERLAY_LAYER, LABEL_LAYER } from "@/components/map/mapStyle";
+import { cityFileUrl, gridLevelAt } from "@/lib/data";
+import { type LngLat, treeTileLoader } from "@/lib/treeTiles";
 import { useMapStore } from "@/store/useMapStore";
 import type { CityConfig, GridLevel, H3CellRecord } from "@/types/spatial";
 
@@ -18,6 +20,10 @@ const MAX_PIXEL_RATIO = 2; // a 3x phone screen would more than double the fragm
 
 // Read by MapLibreOverlay when interleaving, but missing from Deck.gl's layer prop types.
 const belowRoads: object = { beforeId: FIRST_OVERLAY_LAYER };
+const belowLabels: object = { beforeId: LABEL_LAYER };
+
+/** Deck.gl raises opacity to the power 1/2.2. Undo that, so 50% on the slider covers 50%. */
+const shaderOpacity = (opacity: number) => opacity ** 2.2;
 
 let mapLibreConfigured = false;
 function configureMapLibre() {
@@ -36,15 +42,16 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
   const [level, setLevel] = useState(() => gridLevelAt(grid, city.zoom));
   const [tileCells, setTileCells] = useState<ReadonlySet<string>>(() => new Set());
 
-  const cells = useMapStore((state) => state.cityData?.cells);
-  const metric = useMapStore((state) => state.activeMetric);
+  const cityData = useMapStore((state) => state.cityData);
+  const layers = useMapStore((state) => state.layers);
+  const treesInRange = useMapStore((state) => state.treesInRange);
   const selectedIds = useMapStore((state) => state.selectedIds);
   const hoveredId = useMapStore((state) => state.hoveredId);
 
   useEffect(() => {
     if (!containerRef.current) return;
     configureMapLibre();
-    const { setHovered, setError, toggleSelected } = useMapStore.getState();
+    const { setHovered, setError, setTreesInRange, toggleSelected } = useMapStore.getState();
     const [west, south, east, north] = city.bbox;
     const map = new MapLibreMap({
       container: containerRef.current,
@@ -80,7 +87,12 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
     map.on("sourcedata", (event) => {
       if (event.sourceId === CELLS_SOURCE && event.isSourceLoaded) collectCells();
     });
-    map.on("zoom", () => setLevel(gridLevelAt(grid, map.getZoom())));
+    const onZoom = () => {
+      setLevel(gridLevelAt(grid, map.getZoom()));
+      setTreesInRange(map.getZoom() >= TREES_MIN_ZOOM);
+    };
+    onZoom();
+    map.on("zoom", onZoom);
     map.on("movestart", () => setHovered(null));
 
     // The cell under the pointer is a calculation on its coordinates. Deck.gl's picking would
@@ -115,30 +127,53 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
 
   const data = useMemo(() => {
     const rows: H3CellRecord[] = [];
-    if (!cells) return rows;
     for (const id of tileCells) {
-      const cell = cells.get(id);
-      if (cell && cell.resolution === level?.resolution && cell[metric] !== null) rows.push(cell);
+      const cell = cityData?.cells.get(id);
+      if (cell && cell.resolution === level?.resolution) rows.push(cell);
     }
     return rows;
-  }, [cells, tileCells, level, metric]);
+  }, [cityData, tileCells, level]);
+
+  const loadTrees = useMemo(() => treeTileLoader(cityFileUrl(city.id, "trees.pmtiles")), [city.id]);
 
   useEffect(() => {
-    const domain = METRIC_DISPLAY[metric]?.domain ?? [0, 1];
-    const layer = new H3HexagonLayer<H3CellRecord>({
-      id: "h3-metric",
-      data,
+    if (!cityData) return;
+    const { metrics } = cityData;
+
+    // Every layer stays mounted. Toggling and fading one only changes a uniform, so the colors of
+    // thousands of cells are computed once instead of on each click or slider step.
+    const hexagons = HEX_LAYERS.filter((layer) => isAvailable(layer, metrics)).map(
+      ({ id, color }) =>
+        new H3HexagonLayer<H3CellRecord>({
+          id: `h3-${id}`,
+          data,
+          ...belowRoads,
+          visible: layers[id].visible,
+          opacity: shaderOpacity(layers[id].opacity),
+          getHexagon: (cell) => cell.h3_index,
+          getFillColor: (cell) => {
+            const rgb = color(cell, metrics);
+            return rgb ? [...rgb, 255] : [0, 0, 0, 0];
+          },
+          extruded: false,
+          stroked: false,
+          updateTriggers: { getFillColor: metrics },
+        }),
+    );
+
+    const selected = new H3HexagonLayer<string>({
+      id: "h3-selected",
+      data: [...selectedIds].filter((id) => cityData.cells.get(id)?.resolution === level?.resolution),
       ...belowRoads,
-      getHexagon: (cell) => cell.h3_index,
-      getFillColor: (cell) => metricColor(cell[metric] ?? 0, domain),
+      getHexagon: (id) => id,
       extruded: false,
+      filled: false,
       stroked: true,
       lineWidthUnits: "pixels",
       getLineColor: [255, 255, 255],
-      getLineWidth: (cell) => (selectedIds.has(cell.h3_index) ? 2.5 : 0),
-      updateTriggers: { getFillColor: metric, getLineWidth: selectedIds },
+      getLineWidth: 2.5,
     });
-    const highlight = new H3HexagonLayer<string>({
+    const hovered = new H3HexagonLayer<string>({
       id: "h3-hovered",
       data: hoveredId ? [hoveredId] : [],
       ...belowRoads,
@@ -146,8 +181,40 @@ export default function MapView({ city, grid }: { city: CityConfig; grid: GridLe
       getFillColor: [255, 255, 255, 90],
       extruded: false,
     });
-    overlayRef.current?.setProps({ layers: [layer, highlight] });
-  }, [data, metric, selectedIds, hoveredId, city, grid]);
+
+    const trees =
+      isAvailable(TREES_LAYER, metrics) &&
+      new TileLayer<LngLat[]>({
+        id: "trees",
+        ...belowLabels,
+        // Tiles are requested only while the layer is visible.
+        visible: layers.trees.visible && treesInRange,
+        opacity: shaderOpacity(layers.trees.opacity),
+        minZoom: TREES_MIN_ZOOM,
+        maxZoom: TREES_MIN_ZOOM,
+        tileSize: 512,
+        getTileData: ({ index: { x, y, z }, signal }) => loadTrees(x, y, z, signal),
+        renderSubLayers: ({ id, data: positions, visible, opacity }) =>
+          new ScatterplotLayer<LngLat>({
+            id,
+            ...belowLabels,
+            data: positions ?? [],
+            visible,
+            opacity,
+            getPosition: (position) => position,
+            getRadius: 3, // meters, about a street tree's crown
+            radiusMinPixels: 3.5,
+            radiusMaxPixels: 14,
+            getFillColor: [214, 255, 120],
+            stroked: true,
+            lineWidthUnits: "pixels",
+            getLineWidth: 1.5,
+            getLineColor: [14, 18, 22],
+          }),
+      });
+
+    overlayRef.current?.setProps({ layers: [...hexagons, hovered, selected, trees] });
+  }, [cityData, data, layers, treesInRange, selectedIds, hoveredId, level, loadTrees]);
 
   return (
     <div className="absolute inset-0">
