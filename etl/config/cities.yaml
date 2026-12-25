@@ -9,6 +9,18 @@ sources:
   overture_bucket: "overturemaps-us-west-2"
   overture_region: "us-west-2"
   overture_release: "latest"      # Overture deletes old releases, so "latest" is resolved at run time
+  overpass: "https://overpass-api.de/api/interpreter"
+  stac_search: "https://planetarycomputer.microsoft.com/api/stac/v1/search"
+  sas_token: "https://planetarycomputer.microsoft.com/api/sas/v1/token/{collection}"
+  worldcover: "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{tile}_Map.tif"
+
+# Satellite composites. Each city sets its own period and season under `imagery`.
+imagery:
+  sentinel2: { max_cloud_cover: 15, max_scenes: 10 }
+  # Scenes are kept only if this share of the city's land is cloud-free, so every scene's
+  # city-wide mean describes nearly the same ground.
+  landsat: { max_cloud_cover: 40, min_clear_share: 0.7 }
+  canopy_ndvi_threshold: 0.6
 
 grid:
   # H3 resolution -> map zooms at which the web app shows it
@@ -17,6 +29,13 @@ grid:
 
 # A cell with fewer block faces than this gets null, not an unstable percentage.
 min_block_faces: 3
+
+# A cell needs at least this share of dry land inside the municipality to get satellite metrics.
+min_land_share: 0.2
+
+# The bivariate scale splits cells with at least this many people per km² into thirds. Counting
+# forest and mangrove too would put every built-up cell in the same "hot and bare" class.
+bivariate_min_density: 1000
 
 default_city: sao-luis
 
@@ -30,6 +49,10 @@ cities:
     center: [-44.2825, -2.5307]
     zoom: 11
     bbox: [-44.42, -2.83, -44.13, -2.46]
+    imagery:
+      # Dry season: the hottest, least cloudy months, when grass browns and tree canopy stands out.
+      period: ["2024-07-01", "2026-11-30"]
+      months: [7, 8, 9, 10, 11]
     fixture:
       # City-wide mean the sample data is calibrated to when IBGE is unreachable.
       # Press report of the Censo 2022 capitals ranking:

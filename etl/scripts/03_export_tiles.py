@@ -3,6 +3,7 @@
   cities.json                       city list, generated from cities.yaml
   <city>/<city>_h3.pmtiles          H3 cell geometry; layers h3_r8 and h3_r9, property h3_index
   <city>/<city>_basemap.pmtiles     self-hosted basemap: water, parks, roads, boundary, places
+  <city>/<city>_trees.pmtiles       individual OpenStreetMap trees; layer trees
   <city>/<city>_metrics.json        columnar H3CellMetrics plus provenance
 
 Usage: python etl/scripts/03_export_tiles.py [--city ID]
@@ -34,9 +35,11 @@ from common import (
     write_json,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 METRICS_BUDGET_BYTES = 600_000  # gzipped, per city
 BASEMAP_MAX_ZOOM = 13
+TREES_ZOOMS = (11, 14)  # thinned at the lower zooms, complete at the last
+BIVARIATE_METRICS = ("canopy_cover_pct", "uhi_anomaly_delta_t")
 
 # Overture road class -> (basemap tier, first zoom it appears at)
 ROAD_TIERS = {
@@ -133,7 +136,37 @@ def export_basemap(city: City, work: Path) -> Path:
     return output
 
 
-def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any]) -> dict[str, Any]:
+def export_trees(city: City, work: Path) -> Path | None:
+    output, source = city.web_dir / f"{city.id}_trees.pmtiles", city.raw_dir / "trees.parquet"
+    output.unlink(missing_ok=True)
+    if not source.exists():
+        return None
+    trees = gpd.read_parquet(source)
+    trees = trees[trees.within(gpd.read_parquet(city.raw_dir / "boundary.parquet").union_all())]
+    if trees.empty:
+        return None
+    first, last = TREES_ZOOMS
+    run_tippecanoe(
+        output,
+        {"trees": write_features(work / "trees.geojsonl", trees[["geometry"]])},
+        f"--minimum-zoom={first}",
+        f"--maximum-zoom={last}",
+        "--buffer=0",  # so no tree is drawn twice, by two neighboring tiles
+    )
+    return output
+
+
+def tercile_breaks(cells: pd.DataFrame, min_density: float) -> dict[str, list[float]]:
+    """Split points of the 3 x 3 bivariate scale: thirds of the populated cells, at the finest resolution."""
+    populated = cells["population_density"].isna() | (cells["population_density"] >= min_density)
+    finest = cells["resolution"] == cells["resolution"].max()
+    values = cells.loc[populated & finest, list(BIVARIATE_METRICS)].dropna()
+    if values.empty:
+        return {}
+    return {metric: values[metric].quantile([1 / 3, 2 / 3]).round(1).tolist() for metric in BIVARIATE_METRICS}
+
+
+def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any], min_density: float) -> dict[str, Any]:
     """Column-oriented records: about a third of the size of an array of objects."""
     available = [f for f in METRIC_FIELDS if cells[f].notna().any()]
     missing = [f for f in available if f not in provenance]
@@ -147,26 +180,28 @@ def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any])
         "schema_version": SCHEMA_VERSION,
         "city_id": city.id,
         "available_metrics": available,
+        "tercile_breaks": tercile_breaks(cells, min_density),
         "provenance": {field: provenance[field] for field in available},
         "context_provenance": {k: v for k, v in provenance.items() if k not in METRIC_FIELDS},
         "columns": columns,
     }
 
 
-def export_city(city: City, grid: list[dict[str, int]]) -> None:
+def export_city(city: City, config: dict[str, Any]) -> None:
     cells = gpd.read_parquet(city.grid_dir / "cells.parquet")
     provenance = read_json(city.raw_dir / "provenance.json")
     city.web_dir.mkdir(parents=True, exist_ok=True)
 
     metrics = city.web_dir / f"{city.id}_metrics.json"
-    write_json(metrics, metrics_payload(city, cells, provenance), compact=True)
+    write_json(metrics, metrics_payload(city, cells, provenance, config["bivariate_min_density"]), compact=True)
     gzipped = len(gzip.compress(metrics.read_bytes(), 6))
     if gzipped > METRICS_BUDGET_BYTES:
         raise SystemExit(f"{metrics.name} is {gzipped} bytes gzipped, over the {METRICS_BUDGET_BYTES} byte budget")
     log.info("%s: %.0f KB, %.0f KB gzipped", metrics.name, metrics.stat().st_size / 1e3, gzipped / 1e3)
 
     with tempfile.TemporaryDirectory() as directory:
-        for path in (export_h3(city, cells, grid, Path(directory)), export_basemap(city, Path(directory))):
+        work = Path(directory)
+        for path in filter(None, (export_h3(city, cells, config["grid"], work), export_basemap(city, work), export_trees(city, work))):
             log.info("%s: %.0f KB", path.name, path.stat().st_size / 1e3)
 
 
@@ -201,7 +236,7 @@ def main() -> None:
     config = load_config()
     for city in select_cities(config, args.city):
         log.info("== %s ==", city.name)
-        export_city(city, config["grid"])
+        export_city(city, config)
     export_city_index(config)
 
 

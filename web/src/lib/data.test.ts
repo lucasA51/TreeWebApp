@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { decodeMetrics, gridLevelAt } from "@/lib/data";
-import { metricColor, VIRIDIS } from "@/components/map/colorScale";
+import { BIVARIATE, bivariateColor, RAMPS, rampColor } from "@/components/map/colorScale";
+import { HEX_LAYERS } from "@/components/map/layers";
 import type { GridLevel, MetricsFile } from "@/types/spatial";
 
 const file: MetricsFile = {
-  schema_version: 1,
+  schema_version: 2,
   city_id: "test",
   available_metrics: ["street_arborization_pct"],
+  tercile_breaks: { canopy_cover_pct: [40, 80], uhi_anomaly_delta_t: [-1, 1] },
   provenance: {},
   context_provenance: {},
   columns: {
@@ -36,9 +38,25 @@ describe("gridLevelAt", () => {
   });
 });
 
-describe("metricColor", () => {
-  it("spans the ramp and clamps out-of-range values", () => {
-    expect(metricColor(-5, [0, 100]).slice(0, 3)).toEqual(VIRIDIS[0]);
-    expect(metricColor(500, [0, 100]).slice(0, 3)).toEqual(VIRIDIS.at(-1));
+describe("colors", () => {
+  it("spans each ramp and clamps out-of-range values", () => {
+    for (const ramp of Object.values(RAMPS)) {
+      expect(rampColor(ramp, -999)).toEqual(ramp.stops[0]);
+      expect(rampColor(ramp, 999)).toEqual(ramp.stops.at(-1));
+    }
+  });
+
+  it("puts the city mean on the neutral middle of the heat ramp", () => {
+    expect(rampColor(RAMPS.heat, 0)).toEqual(RAMPS.heat.stops[3]);
+  });
+
+  it("gives hot and bare cells the magenta corner, and cool and leafy ones the green corner", () => {
+    expect(bivariateColor(10, 5, [40, 80], [-1, 1])).toEqual(BIVARIATE[2]![0]);
+    expect(bivariateColor(95, -5, [40, 80], [-1, 1])).toEqual(BIVARIATE[0]![2]);
+  });
+
+  it("draws nothing for a cell without data, in every layer", () => {
+    const { cells, metrics } = decodeMetrics(file);
+    expect(HEX_LAYERS.map((layer) => layer.color(cells.get("b")!, metrics))).toEqual(HEX_LAYERS.map(() => null));
   });
 });
