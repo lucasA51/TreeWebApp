@@ -50,6 +50,7 @@ class City:
     municipality: str
     uf: str
     ibge_code: str
+    timezone: str
     epsg: int
     center: tuple[float, float]
     zoom: float
