@@ -1,4 +1,14 @@
-import type { CityIndex, ClimateSeries, GridLevel, H3CellRecord, MetricKey, MetricsFile } from "@/types/spatial";
+import { noteFetch } from "@/service-worker/register";
+import type {
+  CityIndex,
+  ClimateSeries,
+  GridLevel,
+  H3CellRecord,
+  MetricKey,
+  MetricsFile,
+  NeighborhoodsFile,
+  NeighborhoodSummary,
+} from "@/types/spatial";
 
 /** Set NEXT_PUBLIC_DATA_BASE_URL to serve the data from another origin, such as an R2 bucket. */
 const DATA_BASE_URL = (process.env.NEXT_PUBLIC_DATA_BASE_URL ?? "/data").replace(/\/$/, "");
@@ -18,14 +28,10 @@ export const METRIC_KEYS: readonly MetricKey[] = [
   "priority_planting_score",
 ];
 
-export interface Neighborhood {
-  id: string;
-  name: string;
-}
-
 export interface CityData {
   cells: Map<string, H3CellRecord>;
-  neighborhoods: Neighborhood[]; // by name
+  neighborhoods: NeighborhoodSummary[]; // by name
+  arborizationTarget: number;
   metrics: Omit<MetricsFile, "columns">;
 }
 
@@ -35,17 +41,26 @@ export function cityFileUrl(cityId: string, file: string): string {
 }
 
 async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
+  noteFetch(url);
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`${url} returned ${response.status}`);
   return (await response.json()) as T;
 }
 
 export function loadCityIndex(signal: AbortSignal): Promise<CityIndex> {
-  return fetchJson<CityIndex>(`${DATA_BASE_URL}/cities.json`, signal);
+  return fetchJson<CityIndex>(new URL(`${DATA_BASE_URL}/cities.json`, window.location.href).href, signal);
 }
 
 export async function loadCityData(cityId: string, signal: AbortSignal): Promise<CityData> {
-  return decodeMetrics(await fetchJson<MetricsFile>(cityFileUrl(cityId, "metrics.json"), signal));
+  const [metrics, neighborhoods] = await Promise.all([
+    fetchJson<MetricsFile>(cityFileUrl(cityId, "metrics.json"), signal),
+    fetchJson<NeighborhoodsFile>(cityFileUrl(cityId, "neighborhoods.json"), signal),
+  ]);
+  return {
+    ...decodeMetrics(metrics),
+    neighborhoods: neighborhoods.neighborhoods.toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    arborizationTarget: neighborhoods.arborization_target_pct,
+  };
 }
 
 export function loadClimate(cityId: string, signal: AbortSignal): Promise<ClimateSeries> {
@@ -53,7 +68,7 @@ export function loadClimate(cityId: string, signal: AbortSignal): Promise<Climat
 }
 
 /** Turn the columnar file into records keyed by H3 index. An absent column reads as null. */
-export function decodeMetrics({ columns, ...metrics }: MetricsFile): CityData {
+export function decodeMetrics({ columns, ...metrics }: MetricsFile): Pick<CityData, "cells" | "metrics"> {
   if (metrics.schema_version !== 2) {
     throw new Error(`Unsupported metrics schema version ${String(metrics.schema_version)}`);
   }
@@ -68,9 +83,7 @@ export function decodeMetrics({ columns, ...metrics }: MetricsFile): CityData {
       ...values,
     } as H3CellRecord);
   });
-  const names = new Map([...cells.values()].map((cell) => [cell.neighborhood_id, cell.neighborhood_name]));
-  const neighborhoods = [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  return { cells, neighborhoods, metrics };
+  return { cells, metrics };
 }
 
 /** The grid level to show at a zoom: the finest one that has started. */

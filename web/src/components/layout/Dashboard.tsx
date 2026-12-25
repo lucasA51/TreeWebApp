@@ -1,17 +1,25 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { ChartScatter, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { LayerPanel } from "@/components/map/LayerPanel";
+import { type SheetLevel, sheetCover } from "@/components/layout/sheetLevels";
+import { LayerPanel, TopLayerLegend } from "@/components/map/LayerPanel";
+import { LayerPills } from "@/components/map/LayerPills";
 import { HEX_LAYERS } from "@/components/map/layers";
 import { loadCityData, loadCityIndex, loadClimate } from "@/lib/data";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { registerServiceWorker } from "@/service-worker/register";
 import { selectActiveCity, useMapStore } from "@/store/useMapStore";
 
 // MapLibre and Deck.gl need a browser, so they are left out of the static prerender.
 const MapView = dynamic(() => import("@/components/map/MapView"), { ssr: false });
-const AnalyticsPanel = dynamic(() => import("@/components/layout/AnalyticsPanel"), { ssr: false });
+const Sidebar = dynamic(() => import("@/components/layout/Sidebar"), { ssr: false });
+const BottomSheet = dynamic(() => import("@/components/layout/BottomSheet"), { ssr: false });
+
+/** The layer panel covers the left of the map on wide screens; on others, the pills and legend cover its ends. */
+const WIDE_CLEARANCE = { top: 64, right: 64, bottom: 64, left: 384 };
+const NARROW_CLEARANCE = { top: 72, right: 32, bottom: 144, left: 32 };
 
 function useCityLoader() {
   const activeCityId = useMapStore((state) => state.activeCityId);
@@ -37,61 +45,58 @@ function useCityLoader() {
 
 export function Dashboard() {
   useCityLoader();
+  useEffect(registerServiceWorker, []);
   const city = useMapStore(selectActiveCity);
   const grid = useMapStore((state) => state.cityIndex?.grid);
   const error = useMapStore((state) => state.error);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
-  const [chartsOpen, setChartsOpen] = useState(false);
+  const [sheet, setSheet] = useState<SheetLevel>("peek");
   const loading = useMapStore((state) => state.cityData === null);
   const isSample = useMapStore(({ cityData, layers }) =>
     HEX_LAYERS.some(({ id, metrics }) => layers[id].visible && metrics.some((m) => cityData?.metrics.provenance[m]?.is_fixture)),
   );
 
   return (
-    <main className="flex h-dvh w-full flex-col overflow-hidden lg:flex-row">
+    <main className="flex h-dvh w-full overflow-hidden">
       <div className="relative min-h-0 min-w-0 flex-1">
-        {city && grid && <MapView key={city.id} city={city} grid={grid} />}
+        <div className="absolute inset-x-0 top-0" style={{ bottom: isDesktop ? 0 : sheetCover(sheet) }}>
+          {city && grid && (
+            <MapView key={city.id} city={city} grid={grid} clearance={isDesktop ? WIDE_CLEARANCE : NARROW_CLEARANCE} />
+          )}
 
-        <div className="pointer-events-none absolute inset-x-3 bottom-10 top-3 flex flex-col items-start gap-2 *:pointer-events-auto lg:bottom-3 lg:right-auto">
-          <header className="max-w-[calc(100%-3rem)] rounded-xl border border-line bg-panel px-3 py-2 shadow-xl">
-            <h1 className="text-sm font-semibold text-ink">{city?.name ?? "Arbor Dashboard"}</h1>
-            <p className="text-xs text-muted">{loading && !error ? "Loading data…" : "Urban trees and heat"}</p>
-          </header>
-          {isSample && (
-            <p className="flex items-center gap-1.5 rounded-lg border border-warn/50 bg-panel px-2.5 py-1.5 text-xs text-warn shadow-xl">
-              <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
-              Sample data, not real measurements
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="rounded-lg border border-danger/60 bg-panel px-2.5 py-1.5 text-xs text-danger shadow-xl">
-              {error}
-            </p>
-          )}
-          {!chartsOpen && (
-            <button
-              type="button"
-              onClick={() => setChartsOpen(true)}
-              className="flex h-11 items-center gap-2 rounded-xl border border-line bg-panel px-3 text-sm font-medium text-ink shadow-xl lg:hidden"
-            >
-              <ChartScatter aria-hidden className="size-4" />
-              Charts
-            </button>
-          )}
-          <div className="mt-auto flex min-h-0 w-full flex-col justify-end lg:mt-0 lg:w-auto lg:justify-start">
-            <LayerPanel />
+          <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-full flex-col items-start gap-2 pt-3 *:pointer-events-auto max-lg:right-0 lg:bottom-3">
+            {isDesktop ? (
+              <header className="mx-3 rounded-xl border border-line bg-panel px-3 py-2 shadow-xl">
+                <h1 className="text-sm font-semibold text-ink">{city?.name ?? "Arbor Dashboard"}</h1>
+                <p className="text-xs text-muted">{loading && !error ? "Loading data…" : "Urban trees and heat"}</p>
+              </header>
+            ) : (
+              <LayerPills title={loading && !error ? "Loading data…" : (city?.name ?? "Arbor Dashboard")} />
+            )}
+            {isSample && (
+              <p className="mx-3 flex items-center gap-1.5 rounded-lg border border-warn/50 bg-panel px-2.5 py-1.5 text-xs text-warn shadow-xl">
+                <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+                Sample data, not real measurements
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mx-3 rounded-lg border border-danger/60 bg-panel px-2.5 py-1.5 text-xs text-danger shadow-xl">
+                {error}
+              </p>
+            )}
+            {isDesktop ? (
+              <div className="ml-3 flex min-h-0 flex-col">
+                <LayerPanel />
+              </div>
+            ) : (
+              <div className="mb-11 ml-3 mr-16 mt-auto">
+                <TopLayerLegend />
+              </div>
+            )}
           </div>
         </div>
       </div>
-
-      {(isDesktop || chartsOpen) && (
-        <aside
-          aria-label="Charts"
-          className="h-[55dvh] shrink-0 overflow-y-auto overscroll-contain border-t border-line bg-panel lg:h-auto lg:w-[30%] lg:min-w-88 lg:border-l lg:border-t-0"
-        >
-          <AnalyticsPanel onClose={() => setChartsOpen(false)} />
-        </aside>
-      )}
+      {isDesktop ? <Sidebar /> : <BottomSheet level={sheet} onLevelChange={setSheet} />}
     </main>
   );
 }

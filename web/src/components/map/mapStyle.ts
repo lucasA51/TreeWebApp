@@ -1,4 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
+import { archiveSourceUrl } from "@/lib/archives";
 import { cityFileUrl } from "@/lib/data";
 import type { GridLevel } from "@/types/spatial";
 
@@ -22,12 +23,12 @@ export function buildMapStyle(cityId: string, grid: GridLevel[]): StyleSpecifica
     sources: {
       basemap: {
         type: "vector",
-        url: `pmtiles://${cityFileUrl(cityId, "basemap.pmtiles")}`,
+        url: archiveSourceUrl(cityFileUrl(cityId, "basemap.pmtiles")),
         attribution:
           '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>, ' +
           '<a href="https://overturemaps.org" target="_blank" rel="noreferrer">Overture Maps</a>',
       },
-      [CELLS_SOURCE]: { type: "vector", url: `pmtiles://${cityFileUrl(cityId, "h3.pmtiles")}` },
+      [CELLS_SOURCE]: { type: "vector", url: archiveSourceUrl(cityFileUrl(cityId, "h3.pmtiles")) },
     },
     layers: [
       { id: "land", type: "background", paint: { "background-color": LAND } },

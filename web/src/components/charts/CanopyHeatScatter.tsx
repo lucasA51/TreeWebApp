@@ -7,7 +7,7 @@ import { AXIS_STYLE, CHART_TEXT, type ChartOption, COLORS, TOOLTIP_STYLE, toolti
 import { METRIC_TEXT } from "@/components/map/layers";
 import { type BrushArea, type Point, pointsInArea } from "@/lib/geometry";
 import { useMapStore } from "@/store/useMapStore";
-import { type CorrelationView, X_METRIC, Y_METRIC } from "@/workers/statsEngine";
+import { type ScopeView, X_METRIC, Y_METRIC } from "@/workers/statsEngine";
 
 type Tool = "rect" | "polygon";
 
@@ -54,7 +54,7 @@ function yAxis([low, high]: [number, number]) {
   return { min: Math.floor(low / interval) * interval, max: Math.ceil(high / interval) * interval, interval };
 }
 
-export function CanopyHeatScatter({ view }: { view: CorrelationView }) {
+export function CanopyHeatScatter({ view }: { view: ScopeView }) {
   const elementRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef(view);
   const chart = useChart(elementRef);
@@ -143,7 +143,7 @@ export function CanopyHeatScatter({ view }: { view: CorrelationView }) {
             type="button"
             aria-pressed={tool === id}
             onClick={() => setTool(tool === id ? null : id)}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-line px-2.5 text-ink aria-pressed:border-accent aria-pressed:bg-accent/25"
+            className="flex h-11 items-center gap-1.5 rounded-lg border border-line px-2.5 text-ink aria-pressed:border-accent aria-pressed:bg-accent/25 lg:h-9"
           >
             <Icon aria-hidden className="size-3.5" />
             {label}

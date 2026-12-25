@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import type { LayerId } from "@/components/map/layers";
+import type { HexLayerId, LayerId } from "@/components/map/layers";
 import type { CityData } from "@/lib/data";
+import { boundsOf } from "@/lib/geometry";
 import type { Bounds, CityConfig, CityIndex, ClimateSeries, H3CellMetrics } from "@/types/spatial";
 
 export interface LayerSettings {
@@ -16,6 +17,9 @@ export interface Viewport {
 
 type HoverSource = "map" | "chart";
 
+/** The two neighborhoods being compared. */
+export type Pins = readonly [string | null, string | null];
+
 interface MapState {
   cityIndex: CityIndex | null;
   activeCityId: string | null;
@@ -27,6 +31,9 @@ interface MapState {
   viewport: Viewport | null;
   /** When set, the statistics cover this neighborhood instead of the cells in view. */
   neighborhoodId: string | null;
+  pins: Pins;
+  /** Where the map should fly. Each new object is a new request. */
+  focus: { bounds: Bounds } | null;
   hoveredId: string | null;
   hoverSource: HoverSource;
   selectedIds: ReadonlySet<string>;
@@ -36,15 +43,24 @@ interface MapState {
   setCityData: (data: CityData) => void;
   setClimate: (climate: ClimateSeries) => void;
   updateLayer: (id: LayerId, change: Partial<LayerSettings>) => void;
+  /** Show this hexagon layer and hide the others, or hide it if it was the only one. */
+  switchToLayer: (id: HexLayerId) => void;
   setTreesInRange: (inRange: boolean) => void;
   setViewport: (viewport: Viewport) => void;
+  /** Limit the statistics to a neighborhood and show it on the map. */
   setNeighborhood: (id: string | null) => void;
+  setPin: (slot: 0 | 1, id: string | null) => void;
+  togglePin: (id: string) => void;
+  /** Select one cell and show it on the map. */
+  showCell: (id: string) => void;
   setHovered: (id: string | null, source: HoverSource) => void;
   setSelected: (ids: Iterable<string>) => void;
   toggleSelected: (id: string) => void;
   setError: (message: string) => void;
 }
 
+const NO_PINS: Pins = [null, null];
+const HEX_LAYER_IDS: readonly HexLayerId[] = ["arborization", "canopy", "heat", "bivariate", "priority"];
 const hidden: LayerSettings = { visible: false, opacity: 0.8 };
 
 export const useMapStore = create<MapState>()((set) => ({
@@ -63,6 +79,8 @@ export const useMapStore = create<MapState>()((set) => ({
   treesInRange: false,
   viewport: null,
   neighborhoodId: null,
+  pins: NO_PINS,
+  focus: null,
   hoveredId: null,
   hoverSource: "map",
   selectedIds: new Set<string>(),
@@ -70,16 +88,47 @@ export const useMapStore = create<MapState>()((set) => ({
 
   setCityIndex: (cityIndex) => set({ cityIndex, activeCityId: cityIndex.default_city }),
   setCityData: (cityData) =>
-    set({ cityData, climate: null, neighborhoodId: null, hoveredId: null, selectedIds: new Set() }),
+    set({
+      cityData,
+      climate: null,
+      neighborhoodId: null,
+      pins: NO_PINS,
+      focus: null,
+      hoveredId: null,
+      selectedIds: new Set(),
+    }),
   setClimate: (climate) => set({ climate }),
   updateLayer: (id, change) =>
     set((state) => ({ layers: { ...state.layers, [id]: { ...state.layers[id], ...change } } })),
+  switchToLayer: (id) =>
+    set(({ layers }) => {
+      const onlyThis = HEX_LAYER_IDS.every((other) => layers[other].visible === (other === id));
+      const next = { ...layers };
+      for (const other of HEX_LAYER_IDS) next[other] = { ...layers[other], visible: other === id && !onlyThis };
+      return { layers: next };
+    }),
   // These two fire on every frame of a zoom or pointer move: the same state skips the re-render.
   setTreesInRange: (treesInRange) => set((state) => (state.treesInRange === treesInRange ? state : { treesInRange })),
   setHovered: (hoveredId, hoverSource) =>
     set((state) => (state.hoveredId === hoveredId ? state : { hoveredId, hoverSource })),
   setViewport: (viewport) => set({ viewport }),
-  setNeighborhood: (neighborhoodId) => set({ neighborhoodId }),
+  setNeighborhood: (neighborhoodId) =>
+    set(({ cityData, focus }) => {
+      const cells = [...(cityData?.cells.values() ?? [])].filter((cell) => cell.neighborhood_id === neighborhoodId);
+      const bounds = boundsOf(cells.map((cell) => cell.h3_index));
+      return { neighborhoodId, focus: bounds ? { bounds } : focus };
+    }),
+  setPin: (slot, id) => set(({ pins }) => ({ pins: slot === 0 ? [id, pins[1]] : [pins[0], id] })),
+  togglePin: (id) =>
+    set(({ pins: [first, second] }) => {
+      if (id === first) return { pins: [null, second] };
+      if (id === second) return { pins: [first, null] };
+      return { pins: first === null ? [id, second] : [first, id] };
+    }),
+  showCell: (id) => {
+    const bounds = boundsOf([id]);
+    set({ selectedIds: new Set([id]), focus: bounds && { bounds } });
+  },
   setSelected: (ids) => set({ selectedIds: new Set(ids) }),
   toggleSelected: (id) =>
     set((state) => {

@@ -2,7 +2,7 @@
 
 An interactive map of urban tree coverage and heat, starting with São Luís, Maranhão. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
 
-**Status: Phase 3 of 5.** The map has layers for street arborization, canopy cover, heat, canopy and heat together, planting priority, and individual mapped trees. Beside it, a scatter plot relates canopy to ground temperature for whatever the map shows or for one neighborhood, and hexagons picked on either one are highlighted on both. A second chart shows the climate through the year. Neighborhood comparison, rankings, export and offline use come in Phase 4.
+**Status: Phase 4 of 5.** The map has layers for street arborization, canopy cover, heat, canopy and heat together, planting priority, and individual mapped trees. Beside it, a scatter plot relates canopy to ground temperature for whatever the map shows or for one neighborhood, and hexagons picked on either one are highlighted on both. Other panels rank the 15 neighborhoods and hexagons where planting matters most, compare two neighborhoods, and show the climate through the year. The hexagons in view, or the selected ones, download as CSV or GeoJSON. On a phone the panels sit in a sheet that drags between three heights. A second city and a methodology page come in Phase 5.
 
 ## Run the web app
 
@@ -14,7 +14,15 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-`npm run build` writes the static site to `web/out`, and `npm run preview` serves it. The host must support HTTP Range requests. To keep the data on another origin, such as an R2 bucket, build with `NEXT_PUBLIC_DATA_BASE_URL=https://…`; that origin must allow CORS and the `Range` header.
+`npm run build` writes the static site to `web/out`, and `npm run preview` serves it. The host must support HTTP Range requests. To keep the data on another origin, such as an R2 bucket, build with `NEXT_PUBLIC_DATA_BASE_URL=https://…`; that origin must allow CORS and the `Range` header, and expose `ETag` and `Content-Range`.
+
+### Offline use
+
+The built site can be installed, and works without a connection after one visit. `npm run build` ends by writing a service worker, `web/out/sw.js`, from `web/src/service-worker/`. It is only active in a production build served over HTTPS or from `localhost`, not in `npm run dev`.
+
+- The app itself is stored on the first visit. A new version takes over once every open tab of the old one is closed.
+- City data comes from the network first. The last copy is used when there is no connection, or when an answer takes more than 5 seconds.
+- Map tiles are stored as they are viewed, up to 500 byte ranges, so offline the map shows the places seen before.
 
 ## Rebuild the data
 
@@ -54,9 +62,11 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 - **Mapped trees** are only those volunteers have added to OpenStreetMap. The count says more about mapping than about trees.
 - **Climate** values describe one point in the city, averaged over the years set under `climate` in `cities.yaml`. "Feels like" is the US National Weather Service heat index from hourly air temperature and humidity in the shade. Rainy months are those with more than a twelfth of the year's rain.
 
+- **Neighborhood figures** are averages over a neighborhood's small hexagons, except street arborization, which counts its block faces. The arborization gap is the distance to `arborization_target_pct` in `cities.yaml`. Where the census names no neighborhoods, each hexagon belongs to the nearest named place, so the limits are approximate.
+
 ### How the correlation is made
 
-`web/src/workers/stats.worker.ts` filters the hexagons and computes Pearson r, Spearman ρ, R² and the least-squares line in a Web Worker, so panning never waits for it. It uses the hexagon size on screen, so the numbers shift a little when zooming changes that size. Neighboring hexagons resemble each other, so the app shows no p-values: they would look far more certain than they are.
+`web/src/workers/stats.worker.ts` filters the hexagons and computes Pearson r, Spearman ρ, R² and the least-squares line in a Web Worker, so panning never waits for it. It uses the hexagon size on screen, so the numbers shift a little when zooming changes that size. For a single neighborhood it always uses the small hexagons. Neighboring hexagons resemble each other, so the app shows no p-values: they would look far more certain than they are.
 
 ## Add a city
 
