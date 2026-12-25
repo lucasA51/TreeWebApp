@@ -1,7 +1,7 @@
 import { ArrowRight, ArrowUp } from "lucide-react";
 import { BIVARIATE, cssColor, cssGradient, LAND, type Ramp, rampPosition } from "@/components/map/colorScale";
 import { type HexLayer, signed, type TercileBreaks } from "@/components/map/layers";
-import { selectHoveredCell, useMapStore } from "@/store/useMapStore";
+import { type MapState, selectHoveredCell, useMapStore } from "@/store/useMapStore";
 import type { Provenance } from "@/types/spatial";
 
 interface LegendProps {
@@ -10,14 +10,24 @@ interface LegendProps {
 }
 
 /** What the colors of a layer mean, with a mark on the color of the hovered or tapped hexagon. */
-export function LayerLegend({ layer }: { layer: HexLayer }) {
+export function LayerLegend({ layer, withHistogram = false }: { layer: HexLayer; withHistogram?: boolean }) {
   const { opacity } = useMapStore((state) => state.layers[layer.id]);
-  return layer.legend === "bivariate" ? (
-    <BivariateLegend layer={layer} opacity={opacity} />
-  ) : (
-    <RampLegend layer={layer} opacity={opacity} ramp={layer.legend} />
+  if (layer.legend === "bivariate") return <BivariateLegend layer={layer} opacity={opacity} />;
+  return (
+    <div>
+      {withHistogram && <Histogram layer={layer} opacity={opacity} />}
+      <RampLegend layer={layer} opacity={opacity} ramp={layer.legend} />
+      {withHistogram && layer.leftOut !== undefined && (
+        <p className="mt-1 text-2xs text-muted">The bars leave out the many hexagons at {layer.leftOut}.</p>
+      )}
+    </div>
   );
 }
+
+const selectCounts =
+  (layer: HexLayer) =>
+  ({ histogram }: MapState) =>
+    histogram?.layerId === layer.id ? histogram.counts : null;
 
 /** A color or gradient as the map paints it: at the layer's opacity, over dark land. */
 export function Swatch({ background, opacity, className }: { background: string; opacity: number; className: string }) {
@@ -28,11 +38,27 @@ export function Swatch({ background, opacity, className }: { background: string;
   );
 }
 
+const BARS_HEIGHT = 24;
+
+/** How common each value is among the hexagons that the statistics cover. The ramp below is its axis. */
+function Histogram({ layer, opacity }: LegendProps) {
+  const counts = useMapStore(selectCounts(layer));
+  const highest = Math.max(...(counts ?? []), 1);
+  return (
+    <svg aria-hidden viewBox={`0 0 ${layer.binColors.length} ${BARS_HEIGHT}`} preserveAspectRatio="none" className="h-6 w-full" style={{ opacity }}>
+      {counts?.map((count, bin) => {
+        const height = count === 0 ? 0 : Math.max((BARS_HEIGHT * count) / highest, 1); // a single hexagon still shows
+        return <rect key={bin} x={bin} y={BARS_HEIGHT - height} width={0.9} height={height} fill={cssColor(layer.binColors[bin]!)} />;
+      })}
+    </svg>
+  );
+}
+
 function RampLegend({ layer, ramp, opacity }: LegendProps & { ramp: Ramp }) {
   const [start, middle, end] = ramp.ticks;
   const hovered = useMapStore((state) => selectHoveredCell(state)?.[layer.metrics[0]!] ?? null);
   return (
-    <div>
+    <>
       <div className="relative">
         <Swatch background={cssGradient(ramp)} opacity={opacity} className="h-2" />
         {hovered !== null && (
@@ -48,7 +74,7 @@ function RampLegend({ layer, ramp, opacity }: LegendProps & { ramp: Ramp }) {
         <span className="text-center">{middle}</span>
         <span className="text-right">{end}</span>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -69,7 +95,7 @@ function BivariateLegend({ layer, opacity }: LegendProps) {
     const cell = selectHoveredCell(state);
     return cell ? layer.classOf(cell, breaks) : null;
   });
-  const counts = useMapStore(({ classCounts }) => (classCounts?.layerId === layer.id ? classCounts.counts : null));
+  const counts = useMapStore(selectCounts(layer));
   const total = counts?.reduce((sum, count) => sum + count, 0) ?? 0;
 
   return (
@@ -118,35 +144,61 @@ function BivariateLegend({ layer, opacity }: LegendProps) {
   );
 }
 
-const month = (date: string) => date.replace(/(\d{4}-\d{2})-\d{2}/g, "$1");
+type Sources = Iterable<Provenance | undefined>;
 
-/** Source, capture date and resolution, once per source. */
-export function ProvenanceBadges({ provenance, withNotes = false }: { provenance: Iterable<Provenance | undefined>; withNotes?: boolean }) {
+/** Each source once. Where metrics share one, the fullest note stands for them all. */
+function bySource(provenance: Sources): Provenance[] {
   const sources = new Map<string, Provenance>();
   for (const entry of provenance) {
-    if (entry && !sources.has(entry.source)) sources.set(entry.source, entry);
+    if (!entry) continue;
+    const known = sources.get(entry.source);
+    if (!known || (entry.note?.length ?? 0) > (known.note?.length ?? 0)) sources.set(entry.source, entry);
   }
+  return [...sources.values()];
+}
+
+/** When the data was captured, to the month, and how fine it is. */
+const details = ({ capture_date, spatial_resolution }: Provenance) =>
+  [capture_date?.replace(/(\d{4}-\d{2})-\d{2}/g, "$1"), spatial_resolution].filter((text) => text != null);
+
+function SourceName({ source: { source, url }, className }: { source: Provenance; className: string }) {
+  if (!url) return <span className={className}>{source}</span>;
   return (
-    <ul className="space-y-1.5 text-xs text-muted">
-      {[...sources.values()].map(({ source, url, capture_date, spatial_resolution, note }) => (
-        <li key={source}>
-          <p>
-            {url ? (
-              <a href={url} target="_blank" rel="noreferrer" className="text-ink underline decoration-edge underline-offset-2">
-                {source}
-              </a>
-            ) : (
-              <span className="text-ink">{source}</span>
-            )}
-          </p>
+    <a href={url} target="_blank" rel="noreferrer" className={`${className} underline decoration-edge underline-offset-2`}>
+      {source}
+    </a>
+  );
+}
+
+/** The sources in brief, for the legend. The notes are in the methodology. */
+export function SourceLines({ provenance }: { provenance: Sources }) {
+  return (
+    <ul className="space-y-1 text-2xs text-muted">
+      {bySource(provenance).map((entry) => (
+        <li key={entry.source} title={entry.source}>
+          <SourceName source={entry} className="block truncate text-soft" />
+          {details(entry).join(" · ")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The sources with their notes. */
+export function ProvenanceBadges({ provenance }: { provenance: Sources }) {
+  return (
+    <ul className="space-y-3 text-xs text-muted">
+      {bySource(provenance).map((entry) => (
+        <li key={entry.source}>
+          <SourceName source={entry} className="text-ink" />
           <p className="mt-1 flex flex-wrap gap-1">
-            {[capture_date && month(capture_date), spatial_resolution].filter(Boolean).map((text) => (
+            {details(entry).map((text) => (
               <span key={text} className="rounded bg-raised px-1.5 py-0.5 text-2xs text-soft">
                 {text}
               </span>
             ))}
           </p>
-          {withNotes && note && <p className="mt-1">{note}</p>}
+          {entry.note && <p className="mt-1">{entry.note}</p>}
         </li>
       ))}
     </ul>

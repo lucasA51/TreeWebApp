@@ -3,7 +3,7 @@
 import { H3HexagonLayer, TileLayer } from "@deck.gl/geo-layers";
 import { PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { MapLibreOverlay } from "@deck.gl/maplibre";
-import { addProtocol, type MapMouseEvent, Map as MapLibreMap, Marker, NavigationControl, type PaddingOptions, setWorkerUrl, type VectorTileSource } from "maplibre-gl";
+import { addProtocol, LngLat as MapLibreLngLat, type MapMouseEvent, Map as MapLibreMap, Marker, NavigationControl, type PaddingOptions, setWorkerUrl, type VectorTileSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { cellsToMultiPolygon, getResolution, latLngToCell } from "h3-js";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -13,9 +13,10 @@ import { HEX_LAYERS, isAvailable, TREES_LAYER, TREES_MIN_ZOOM } from "@/componen
 import { buildMapStyle, CELLS_SOURCE, cellSourceLayer, FIRST_OVERLAY_LAYER, LABEL_LAYER, sourceUrls } from "@/components/map/mapStyle";
 import { pmtilesProtocol } from "@/lib/archives";
 import { cityFileUrl, gridLevelAt } from "@/lib/data";
+import { keepInside } from "@/lib/geometry";
 import { type LngLat, treeTileLoader } from "@/lib/treeTiles";
 import { useMapStore } from "@/store/useMapStore";
-import type { CityConfig, GridLevel, H3CellRecord } from "@/types/spatial";
+import type { Bounds, CityConfig, GridLevel, H3CellRecord } from "@/types/spatial";
 
 const MAX_PIXEL_RATIO = 2; // a 3x phone screen would more than double the fragment work
 
@@ -26,9 +27,10 @@ const belowLabels: object = { beforeId: LABEL_LAYER };
 /** Deck.gl raises opacity to the power 1/2.2. Undo that, so 50% on the slider covers 50%. */
 const shaderOpacity = (opacity: number) => opacity ** 2.2;
 
+const MAX_ZOOM = 18;
 const FOCUS_MAX_ZOOM = 14;
-const MIN_ZOOM = 8;
-const MARGIN_DEG = 0.6; // how far the map can be dragged beyond a city's bbox
+const FOCUS_MARGIN = 24; // pixels around a place that the map moves to
+const MARGIN_DEG = 0.4; // the basemap ends this far beyond a city's bbox: CONTEXT_PADDING_DEG in 01_fetch_sources.py
 
 const INK: Rgb = [242, 245, 247];
 /** Drawn under light lines and dots, so that they stay visible on any color. */
@@ -78,14 +80,25 @@ function configureMapLibre() {
 interface MapViewProps {
   city: CityConfig;
   grid: GridLevel[];
-  /** Pixels along each edge to leave free when moving to a place, because panels cover them. */
+  /** Pixels along each edge that cards cover. The map centers places in the rest. */
   clearance: PaddingOptions;
 }
 
-/** Keep the camera around one city: the tiles hold nothing else. */
+/**
+ * Keep the camera around one city: the tiles hold nothing else. MapLibre's own `maxBounds` leaves out the part under
+ * the padding, so the map would show where the basemap ends there.
+ */
 function stayAround(map: MapLibreMap, { bbox: [west, south, east, north] }: CityConfig) {
-  map.setMinZoom(MIN_ZOOM);
-  map.setMaxBounds([west - MARGIN_DEG, south - MARGIN_DEG, east + MARGIN_DEG, north + MARGIN_DEG]);
+  const basemap: Bounds = [west - MARGIN_DEG, south - MARGIN_DEG, east + MARGIN_DEG, north + MARGIN_DEG];
+  map.setTransformConstrain(({ lng, lat }, zoom) => {
+    const { clientWidth: width, clientHeight: height } = map.getContainer();
+    const { left = 0, right = 0, top = 0, bottom = 0 } = map.getPadding();
+    const camera = keepInside(basemap, [width, height], [(width + left - right) / 2, (height + top - bottom) / 2], {
+      center: [lng, lat],
+      zoom: Math.min(zoom, MAX_ZOOM),
+    });
+    return { center: new MapLibreLngLat(...camera.center), zoom: camera.zoom };
+  });
 }
 
 /** Tell the statistics what the map shows. */
@@ -107,7 +120,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   /** The city whose tiles the map holds. It lags behind `city` until the effect below has run. */
   const shownCityRef = useRef<string | null>(null);
   const travelingRef = useRef(false);
-  const [firstCity] = useState(city);
+  const [first] = useState({ city, clearance });
   const [level, setLevel] = useState(() => gridLevelAt(grid, city.zoom));
   const [tileCells, setTileCells] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -127,18 +140,19 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     const { setHovered, setError, setTreesInRange, toggleSelected } = useMapStore.getState();
     const map = new MapLibreMap({
       container: containerRef.current,
-      style: buildMapStyle(firstCity.id, grid),
-      center: firstCity.center,
-      zoom: firstCity.zoom,
-      maxZoom: 18,
+      style: buildMapStyle(first.city.id, grid),
+      center: first.city.center,
+      zoom: first.city.zoom,
+      maxZoom: MAX_ZOOM,
       pixelRatio: Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO),
       attributionControl: { compact: true },
       dragRotate: false,
       pitchWithRotate: false,
     });
     mapRef.current = map;
-    shownCityRef.current = firstCity.id;
-    stayAround(map, firstCity);
+    shownCityRef.current = first.city.id;
+    map.setPadding(first.clearance);
+    stayAround(map, first.city);
     map.touchZoomRotate.disableRotation();
     map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
 
@@ -203,7 +217,11 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
       overlayRef.current = null;
       map.remove();
     };
-  }, [firstCity, grid]);
+  }, [first, grid]);
+
+  useEffect(() => {
+    mapRef.current?.setPadding(clearance);
+  }, [clearance]);
 
   // Swap the tiles and fly to the new city.
   useEffect(() => {
@@ -218,8 +236,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     else map.once("load", swapTiles);
 
     travelingRef.current = true;
-    map.setMaxBounds(null);
-    map.setMinZoom(null);
+    map.setTransformConstrain(null);
     map.flyTo({ center: city.center, zoom: city.zoom });
     const arrive = () => {
       travelingRef.current = false;
@@ -273,10 +290,10 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     if (!focus) return;
     // Wait a frame: opening the map from a full-screen list also resizes it.
     const frame = requestAnimationFrame(() =>
-      mapRef.current?.fitBounds(focus.bounds, { padding: clearance, maxZoom: FOCUS_MAX_ZOOM }),
+      mapRef.current?.fitBounds(focus.bounds, { padding: FOCUS_MARGIN, maxZoom: FOCUS_MAX_ZOOM }),
     );
     return () => cancelAnimationFrame(frame);
-  }, [focus, clearance]);
+  }, [focus]);
 
   const loadTrees = useMemo(() => treeTileLoader(cityFileUrl(city.id, "trees.pmtiles")), [city.id]);
 

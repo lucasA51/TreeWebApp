@@ -64,12 +64,14 @@ export function PrioritiesPanel({ onShowMap }: { onShowMap: () => void }) {
   };
 
   return (
-    <section aria-label="Planting priorities" className="px-4 py-3">
-      <h2 className="font-serif text-finding text-ink">Where planting matters most</h2>
-      <p className="mt-1 text-xs text-muted">
-        The top {LENGTH} by priority: hot, crowded places with little canopy. A neighborhood&apos;s score is the average of its hexagons.
-      </p>
-      <div role="group" aria-label="Rank by" className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-surface p-1">
+    <section aria-label="Planting priorities" className="space-y-4 px-5 py-4">
+      <div>
+        <h2 className="font-serif text-finding text-ink">Where planting matters most</h2>
+        <p className="mt-1 text-xs text-muted">
+          The top {LENGTH} by priority: hot, crowded places with little canopy. A neighborhood&apos;s score is the average of its hexagons.
+        </p>
+      </div>
+      <div role="group" aria-label="Rank by" className="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1">
         {VIEWS.map(({ id, label }) => (
           <button
             key={id}
@@ -82,8 +84,8 @@ export function PrioritiesPanel({ onShowMap }: { onShowMap: () => void }) {
           </button>
         ))}
       </div>
-      {entries.length === 0 && <p className="mt-3 text-sm text-muted">This city has no priority scores yet.</p>}
-      <ol className="mt-2 divide-y divide-line">
+      {entries.length === 0 && <p className="text-sm text-muted">This city has no priority scores yet.</p>}
+      <ol className="divide-y divide-line">
         {entries.map(({ id, name, score, canopy_cover_pct, uhi_anomaly_delta_t, extra }, index) => (
           <li key={id} className="flex items-center gap-1">
             <button type="button" onClick={() => show(id)} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg py-2 text-left hover:bg-raised">

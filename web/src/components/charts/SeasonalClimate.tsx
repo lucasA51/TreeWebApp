@@ -124,21 +124,25 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
   const rainy = seasonHighs(climate, true);
 
   return (
-    <section aria-label="Seasonal climate" className="px-4 py-3">
-      <h2 className="text-xs font-medium text-muted">Climate through the year</h2>
-      <p className="mt-1 text-pretty font-serif text-finding text-ink">
-        Humidity makes afternoons feel {dry.effect} in the dry season and {rainy.effect} in the rainy one.
-      </p>
-      <p className="mt-1 text-pretty text-xs text-muted">
-        Dry-season highs average {dry.air}&nbsp;°C and feel like {dry.feels}&nbsp;°C. Rainy-season highs average {rainy.air}&nbsp;°C and feel like{" "}
-        {rainy.feels}&nbsp;°C.
-      </p>
-      <div ref={elementRef} role="img" aria-label="Monthly daily high, feels-like high and rainfall. The table below has the values." className="mt-3 h-68 w-full" />
-      <p className="flex items-center gap-1.5 text-xs text-muted">
-        <span aria-hidden className="size-2.5 rounded-sm bg-rain/35" />
-        Rainy season: months with more than a twelfth of the year&apos;s rain
-      </p>
-      <details className="mt-2 text-xs text-muted">
+    <section aria-label="Seasonal climate" className="space-y-4 px-5 py-4">
+      <div>
+        <h2 className="text-xs font-medium text-muted">Climate through the year</h2>
+        <p className="mt-1 text-pretty font-serif text-finding text-ink">
+          Humidity makes afternoons feel {dry.effect} in the dry season and {rainy.effect} in the rainy one.
+        </p>
+        <p className="mt-1 text-pretty text-xs text-muted">
+          Dry-season highs average {dry.air}&nbsp;°C and feel like {dry.feels}&nbsp;°C. Rainy-season highs average {rainy.air}&nbsp;°C and feel like{" "}
+          {rainy.feels}&nbsp;°C.
+        </p>
+      </div>
+      <div>
+        <div ref={elementRef} role="img" aria-label="Monthly daily high, feels-like high and rainfall. The table below has the values." className="h-68 w-full" />
+        <p className="flex items-center gap-1.5 text-xs text-muted">
+          <span aria-hidden className="size-2.5 rounded-sm bg-rain/35" />
+          Rainy season: months with more than a twelfth of the year&apos;s rain
+        </p>
+      </div>
+      <details className="text-xs text-muted">
         <summary className="cursor-pointer py-1 text-ink">Show as a table</summary>
         <table className="mt-1 w-full text-right tabular-nums">
           <thead className="align-bottom">
@@ -161,7 +165,7 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
           </tbody>
         </table>
       </details>
-      <p className="mt-2 text-xs text-muted">
+      <p className="border-t border-line pt-4 text-xs text-muted">
         <a href={url ?? undefined} target="_blank" rel="noreferrer" className="text-ink underline decoration-edge underline-offset-2">
           {source}
         </a>

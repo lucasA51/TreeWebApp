@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CityData } from "@/lib/data";
 import { type MapState, selectTopLayer, useMapStore } from "@/store/useMapStore";
 import type { StatsWorker } from "@/workers/stats.worker";
-import { NO_CLASS, type ScopeQuery, type ScopeView } from "@/workers/statsEngine";
+import type { ScopeQuery, ScopeView } from "@/workers/statsEngine";
 
 function currentQuery(): ScopeQuery | null {
   const state = useMapStore.getState();
@@ -41,7 +41,7 @@ export function useScope(): Scope {
     let outdated = false;
     let stopped = false;
 
-    const { setClassCounts, setError } = useMapStore.getState();
+    const { setHistogram, setError } = useMapStore.getState();
     const update = async () => {
       outdated = true;
       if (running) return;
@@ -63,8 +63,7 @@ export function useScope(): Scope {
         if (stopped) break;
         setView(next);
         // The legend stands outside the panel that shows the view, so its numbers go through the store.
-        const { colorBy, classStarts } = next;
-        setClassCounts(colorBy && { layerId: colorBy, counts: classStarts.slice(1, NO_CLASS + 1).map((end, cls) => end - classStarts[cls]!) });
+        setHistogram(next.histogram);
       }
       running = false;
     };
@@ -80,7 +79,7 @@ export function useScope(): Scope {
     });
     return () => {
       stopped = true;
-      setClassCounts(null); // nothing keeps them up to date any more
+      setHistogram(null); // nothing keeps it up to date any more
       workerRef.current = null;
       unsubscribe();
       worker.terminate();

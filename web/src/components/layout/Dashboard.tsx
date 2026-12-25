@@ -3,9 +3,8 @@
 import dynamic from "next/dynamic";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { CitySwitcher } from "@/components/layout/CitySwitcher";
 import { type SheetLevel, sheetCover } from "@/components/layout/sheetLevels";
-import { LayerPanel, LegendCard } from "@/components/map/LayerPanel";
+import { LayerSwitcher, LegendCard } from "@/components/map/LayerPanel";
 import { LayerPills } from "@/components/map/LayerPills";
 import { HEX_LAYERS } from "@/components/map/layers";
 import { loadCityData, loadCityIndex, loadClimate } from "@/lib/data";
@@ -18,9 +17,9 @@ const MapView = dynamic(() => import("@/components/map/MapView"), { ssr: false }
 const Sidebar = dynamic(() => import("@/components/layout/Sidebar"), { ssr: false });
 const BottomSheet = dynamic(() => import("@/components/layout/BottomSheet"), { ssr: false });
 
-/** The layer panel covers the left of the map on wide screens; on others, the pills and legend cover its ends. */
-const WIDE_CLEARANCE = { top: 64, right: 64, bottom: 64, left: 384 };
-const NARROW_CLEARANCE = { top: 72, right: 32, bottom: 144, left: 32 };
+/** The cards cover the left of the map on wide screens; on others, the pills and legend cover its ends. */
+const WIDE_CLEARANCE = { top: 24, right: 24, bottom: 24, left: 304 };
+const NARROW_CLEARANCE = { top: 48, right: 8, bottom: 120, left: 8 };
 
 function useCityLoader() {
   const activeCityId = useMapStore((state) => state.activeCityId);
@@ -56,7 +55,6 @@ export function Dashboard() {
   const error = useMapStore((state) => state.error);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [sheet, setSheet] = useState<SheetLevel>("peek");
-  const loading = useMapStore((state) => state.cityData === null);
   const isSample = useMapStore(({ cityData, layers }) =>
     HEX_LAYERS.some(({ id, metrics }) => layers[id].visible && metrics.some((m) => cityData?.metrics.provenance[m]?.is_fixture)),
   );
@@ -69,12 +67,9 @@ export function Dashboard() {
             <MapView city={city} grid={grid} clearance={isDesktop ? WIDE_CLEARANCE : NARROW_CLEARANCE} />
           )}
 
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-full flex-col items-start gap-2 pt-3 *:pointer-events-auto max-lg:right-0 lg:bottom-3">
+          <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-full flex-col items-start gap-2 pt-3 *:pointer-events-auto max-lg:right-0 lg:pb-3 lg:pl-3">
             {isDesktop ? (
-              <header className="glass mx-3 rounded-xl px-3 py-2">
-                <CitySwitcher className="font-serif text-base text-ink" />
-                <p className="text-xs text-muted">{loading && !error ? "Loading data…" : "Urban trees and heat"}</p>
-              </header>
+              <LayerSwitcher />
             ) : (
               // A full sheet covers half of each pill, so they give way to it.
               <div inert={sheet === "full"} className="w-full transition-opacity duration-200 inert:pointer-events-none inert:opacity-0">
@@ -82,13 +77,13 @@ export function Dashboard() {
               </div>
             )}
             {isSample && (
-              <p className="glass mx-3 flex items-center gap-1.5 rounded-lg !border-warn/50 px-2.5 py-1.5 text-xs text-warn">
+              <p className="glass flex items-center gap-1.5 rounded-lg !border-warn/50 px-2.5 py-1.5 text-xs text-warn max-lg:mx-3">
                 <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
                 Sample data, not real measurements
               </p>
             )}
             {error && (
-              <div role="alert" className="glass mx-3 flex items-center gap-2 rounded-lg !border-danger/60 py-1 pl-3 pr-1 text-xs text-danger">
+              <div role="alert" className="glass flex items-center gap-2 rounded-lg !border-danger/60 py-1 pl-3 pr-1 text-xs text-danger max-lg:mx-3">
                 {error}
                 <button
                   type="button"
@@ -99,15 +94,10 @@ export function Dashboard() {
                 </button>
               </div>
             )}
-            {isDesktop ? (
-              <div className="ml-3 flex min-h-0 flex-col">
-                <LayerPanel />
-              </div>
-            ) : (
-              <div className="mb-11 ml-3 mr-16 mt-auto">
-                <LegendCard />
-              </div>
-            )}
+            {/* In a short window the legend gives way to the layers, and scrolls. */}
+            <div className="mt-auto flex min-h-0 max-lg:mb-11 max-lg:ml-3 max-lg:mr-16">
+              <LegendCard detailed={isDesktop} />
+            </div>
           </div>
         </div>
       </div>

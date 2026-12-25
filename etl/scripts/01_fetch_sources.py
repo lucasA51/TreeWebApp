@@ -44,7 +44,7 @@ import climate
 import imagery
 from common import WGS84, City, SourceUnavailable, fold, load_config, log, parse_args, read_json, select_cities, write_json
 
-CONTEXT_PADDING_DEG = 0.12  # basemap context drawn around the city
+CONTEXT_PADDING_DEG = 0.4  # basemap context drawn around the city. The map stops here too: MARGIN_DEG in MapView.tsx
 FIXTURE_TRACT_RESOLUTION = 10
 FIXTURE_FACE_LENGTH_M = 50  # a 100 m block has two faces
 FIXTURE_ROAD_CLASSES = ["residential", "living_street", "tertiary"]
