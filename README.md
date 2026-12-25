@@ -86,3 +86,16 @@ python -m pytest etl/tests     # from the repository root, after an export
 ```
 
 The field list in `web/src/types/spatial.ts` is the data contract, and a test fails if the pipeline drifts from it.
+
+## License
+
+The code is under the [MIT License](LICENSE). The license does not cover the data in `web/public/data`, which keeps the terms of its sources:
+
+| Source | Terms | Credit |
+| --- | --- | --- |
+| OpenStreetMap, by Overture Maps | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/): adapted databases must be shared under the same terms | © OpenStreetMap contributors, [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) |
+| IBGE | [Terms compatible with CC BY 4.0](https://biblioteca.ibge.gov.br/visualizacao/livros/liv102152.pdf), as stated for the municipal boundaries | IBGE |
+| Sentinel-2 | [Copernicus Sentinel data terms](https://ads.atmosphere.copernicus.eu/licences/ec-sentinel) | Contains modified Copernicus Sentinel data 2024–2026 |
+| ESA WorldCover 2021 | [CC BY 4.0](https://worldcover2021.esa.int/download) | © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium |
+| Open-Meteo | [CC BY 4.0](https://open-meteo.com/en/licence); its free API is for non-commercial use | Weather data by [Open-Meteo.com](https://open-meteo.com/) |
+| Landsat 8/9 | [Public domain](https://usgs.gov/faqs/are-landsat-data-cloud-still-considered-be-within-public-domain) | USGS |
