@@ -15,6 +15,10 @@ export const viewport: Viewport = { themeColor: "#0c1014", colorScheme: "dark", 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${serif.variable}`}>
+      <head>
+        {/* The page is already dark. Dark Reader would recolor the map legends and edit inline styles before React hydrates. */}
+        <meta name="darkreader-lock" />
+      </head>
       <body>{children}</body>
     </html>
   );
