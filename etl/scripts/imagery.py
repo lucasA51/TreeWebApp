@@ -27,6 +27,7 @@ from rasterio.errors import RasterioIOError
 from rasterio.features import geometry_mask
 from rasterio.transform import Affine, from_origin
 from rasterio.vrt import WarpedVRT
+from rasterio.warp import transform_bounds
 
 from common import City, SourceUnavailable, log
 
@@ -34,6 +35,7 @@ FINE_M = 10
 COARSE = 3  # LST pixels are 3 x 3 fine pixels
 PADDING_M = 1_000
 WORKERS = 6
+MAX_STACK_BYTES = 2_000_000_000  # of the images held in memory at once. Larger cities are built in strips
 COMPOSITE_VERSION = 3  # raise when the compositing changes, so cached rasters are rebuilt
 logging.getLogger("rasterio").setLevel(logging.ERROR)  # it warns about every nodata pixel
 
@@ -67,6 +69,17 @@ class PixelGrid:
         west, south = (math.floor((v - PADDING_M) / step) * step for v in (west, south))
         east, north = (math.ceil((v + PADDING_M) / step) * step for v in (east, north))
         return cls(epsg, from_origin(west, north, FINE_M, FINE_M), int(east - west) // FINE_M, int(north - south) // FINE_M)
+
+    def rows(self, top: int, height: int) -> PixelGrid:
+        """The strip of at most `height` rows that starts at row `top`."""
+        return PixelGrid(self.epsg, self.transform * Affine.translation(0, top), self.width, min(height, self.height - top))
+
+    def overlaps(self, scene: dict) -> bool:
+        left, top = self.transform.c, self.transform.f
+        bounds = (left, top - self.height * FINE_M, left + self.width * FINE_M, top)
+        west, south, east, north = transform_bounds(self.epsg, 4326, *bounds)
+        scene_west, scene_south, scene_east, scene_north = scene["bbox"]
+        return west < scene_east and scene_west < east and south < scene_north and scene_south < north
 
     def coarse(self) -> PixelGrid:
         return PixelGrid(self.epsg, self.transform * Affine.scale(COARSE), self.width // COARSE, self.height // COARSE)
@@ -113,12 +126,18 @@ def search(session: requests.Session, sources: dict[str, str], city: City, colle
         "query": {"eo:cloud_cover": {"lt": max_cloud}},
         "limit": 500,
     }
-    try:
-        response = session.post(sources["stac_search"], json=body, timeout=(10, 90))
-        response.raise_for_status()
-    except requests.RequestException as error:
-        raise SourceUnavailable(f"{sources['stac_search']}: {error}") from error
-    scenes = [s for s in response.json()["features"] if int(s["properties"]["datetime"][5:7]) in city.imagery["months"]]
+    found: list[dict] = []
+    request: dict[str, Any] | None = {"href": sources["stac_search"], "body": body}
+    while request:  # a page holds at most 500 scenes, fewer than a large city can have
+        try:
+            response = session.post(request["href"], json=request["body"], timeout=(10, 90))
+            response.raise_for_status()
+        except requests.RequestException as error:
+            raise SourceUnavailable(f"{sources['stac_search']}: {error}") from error
+        page = response.json()
+        found += page["features"]
+        request = next((link for link in page.get("links", []) if link["rel"] == "next"), None)
+    scenes = [s for s in found if int(s["properties"]["datetime"][5:7]) in city.imagery["months"]]
     return sorted(scenes, key=lambda s: (s["properties"]["eo:cloud_cover"], s["id"]))
 
 
@@ -146,6 +165,7 @@ def median_by_rows(stack: np.ndarray) -> np.ndarray:
     result = np.full(stack.shape[1:], np.nan, dtype="float32")
     for top in range(0, stack.shape[1], 256):
         rows = stack[:, top : top + 256]
+        rows = rows[np.isfinite(rows).any(axis=(1, 2))]  # a scene covers only part of a large city
         seen = np.isfinite(rows).any(axis=0)
         result[top : top + 256][seen] = np.nanmedian(rows[:, seen], axis=0)
     return result
@@ -161,6 +181,21 @@ def sentinel_ndvi(scene: dict, token: str, grid: PixelGrid) -> np.ndarray:
     offset = 1000 if float(scene["properties"]["s2:processing_baseline"]) >= 4 else 0
     red, nir = (np.maximum(b.astype("float32") - offset, 1) for b in (red, nir))
     return np.where(clear, (nir - red) / (nir + red), np.nan).astype("float32")
+
+
+def median_ndvi(scenes: list[dict], token: str, grid: PixelGrid) -> np.ndarray:
+    """Median NDVI of the scenes, a strip at a time so that the largest cities fit in memory."""
+    result = np.full((grid.height, grid.width), np.nan, dtype="float32")
+    height = max(1, MAX_STACK_BYTES // (len(scenes) * grid.width * result.itemsize))
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for top in range(0, grid.height, height):
+            strip = grid.rows(top, height)
+            covering = [s for s in scenes if strip.overlaps(s)]
+            stack = np.empty((len(covering), strip.height, strip.width), dtype="float32")
+            for layer, ndvi in zip(stack, pool.map(lambda s: sentinel_ndvi(s, token, strip), covering)):
+                layer[:] = ndvi
+            result[top : top + height] = median_by_rows(stack)
+    return result
 
 
 def landsat_clear(scene: dict, token: str, grid: PixelGrid) -> np.ndarray:
@@ -283,11 +318,7 @@ def fetch_ndvi(
     if not is_current(path, key):
         log.info("Sentinel-2: reading %d scenes", len(scenes))
         token = access_token(session, sources, collection)
-        with ThreadPoolExecutor(WORKERS) as pool:
-            stack = np.empty((len(scenes), grid.height, grid.width), dtype="float32")
-            for layer, ndvi in zip(stack, pool.map(lambda s: sentinel_ndvi(s, token, grid), scenes)):
-                layer[:] = ndvi
-        grid.write(path, median_by_rows(stack), float("nan"), {"arbor_key": key})
+        grid.write(path, median_ndvi(scenes, token, grid), float("nan"), {"arbor_key": key})
     return {
         "source": "Copernicus Sentinel-2 L2A",
         "url": "https://planetarycomputer.microsoft.com/dataset/sentinel-2-l2a",
