@@ -186,7 +186,7 @@ export const pt: Messages = {
   climate: {
     label: "Clima por estação",
     title: "O clima ao longo do ano",
-    finding: (dry, rainy) => `Com a umidade, as tardes parecem ser de ${dry} na estação seca e ${rainy} na chuvosa.`,
+    finding: (dry, rainy) => `Com a umidade, as tardes parecem de ${dry} na estação seca e ${rainy} na chuvosa.`,
     warmer: (degrees) => `${degrees}\u00a0°C mais quentes`,
     cooler: (degrees) => `${degrees}\u00a0°C mais frias`,
     highs: (dryAir, dryFeels, rainyAir, rainyFeels) =>
