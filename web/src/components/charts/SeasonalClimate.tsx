@@ -17,7 +17,14 @@ const COLUMNS: readonly { key: keyof Messages["climate"]["columns"]; unit: strin
 
 /** The space beside the plots, which the season names over the canvas share. */
 const PLOT = { left: 30, right: 6 };
+const EFFECT_TOP = 24;
 const TEMPERATURES_TOP = 160;
+
+/** In pixels, like the plots: in rem, a smaller browser font would leave no room for the rain at the bottom. */
+const CHART_HEIGHT = 360;
+
+/** Text laid over the canvas. In pixels too, so that it keeps to the space the plots leave for it. */
+const OVERLAY_TEXT = "text-[11px]/[16px]";
 
 /** The part of the first plot, from its top, that stays free of bars. */
 const NAMES_SHARE = 0.37;
@@ -89,7 +96,7 @@ function buildOption({ t: { climate: t, range }, fixed, signed, month: monthName
     animation: false,
     textStyle: CHART_TEXT,
     grid: [
-      { ...PLOT, top: 24, height: 92 },
+      { ...PLOT, top: EFFECT_TOP, height: 92 },
       { ...PLOT, top: TEMPERATURES_TOP, height: 84 },
       { ...PLOT, top: 288, height: 50 },
     ],
@@ -201,8 +208,8 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
         <p className="mt-1 text-pretty font-serif text-finding text-ink">{t.finding(dry.effect, rainyEffect)}</p>
       </div>
       <div className="relative">
-        <div ref={elementRef} role="img" aria-label={t.chartLabel} className="h-90 w-full" />
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-6 grid grid-cols-12 pt-1 text-center text-2xs" style={{ paddingInline: `${PLOT.left}px ${PLOT.right}px` }}>
+        <div ref={elementRef} role="img" aria-label={t.chartLabel} className="w-full" style={{ height: CHART_HEIGHT }} />
+        <div aria-hidden className={`pointer-events-none absolute inset-x-0 grid grid-cols-12 text-center ${OVERLAY_TEXT}`} style={{ top: EFFECT_TOP + 4, paddingInline: `${PLOT.left}px ${PLOT.right}px` }}>
           {seasonRuns(climate).map(({ isRainy, start, length }) =>
             // A season that spans the new year is named once, where it is widest.
             length > 2 ? (
@@ -213,7 +220,7 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
           )}
         </div>
         {/* The lines are named beside their axis title, so that the plots keep the full width for the values on the bars. */}
-        <div aria-hidden className="pointer-events-none absolute right-1.5 flex gap-2 text-2xs text-soft sm:gap-3" style={{ top: TEMPERATURES_TOP - 29 }}>
+        <div aria-hidden className={`pointer-events-none absolute flex gap-2 text-soft sm:gap-3 ${OVERLAY_TEXT}`} style={{ top: TEMPERATURES_TOP - 29, right: PLOT.right }}>
           {[
             { name: t.feelsLike, color: COLORS.warm },
             { name: t.air, color: COLORS.soft },
