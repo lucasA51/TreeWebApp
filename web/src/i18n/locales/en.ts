@@ -187,10 +187,12 @@ export const en = {
   climate: {
     label: "Seasonal climate",
     title: "Climate through the year",
-    /** Each effect is `warmer` or `cooler`. */
+    /** Each effect is `warmer` or `cooler`. If both go the same way, the second is `alsoWarmer` or `alsoCooler`. */
     finding: (dry: string, rainy: string) => `Humidity makes afternoons feel ${dry} in the dry season and ${rainy} in the rainy one.`,
     warmer: (degrees: string) => `${degrees}\u00a0°C hotter`,
     cooler: (degrees: string) => `${degrees}\u00a0°C cooler`,
+    alsoWarmer: (degrees: string) => `${degrees}\u00a0°C hotter`,
+    alsoCooler: (degrees: string) => `${degrees}\u00a0°C cooler`,
     highs: (dryAir: string, dryFeels: string, rainyAir: string, rainyFeels: string) =>
       `Dry-season highs average ${dryAir}\u00a0°C and feel like ${dryFeels}\u00a0°C. Rainy-season highs average ${rainyAir}\u00a0°C and feel like ${rainyFeels}\u00a0°C.`,
     chartLabel: "Monthly daily high, feels-like high and rainfall. The table below has the values.",

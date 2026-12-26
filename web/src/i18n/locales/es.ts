@@ -191,6 +191,8 @@ export const es: Messages = {
     finding: (dry, rainy) => `Con la humedad, las tardes se sienten ${dry} en la estación seca y ${rainy} en la lluviosa.`,
     warmer: (degrees) => `${degrees}\u00a0°C más calurosas`,
     cooler: (degrees) => `${degrees}\u00a0°C más frescas`,
+    alsoWarmer: (degrees) => `${degrees}\u00a0°C más calurosas`,
+    alsoCooler: (degrees) => `${degrees}\u00a0°C más frescas`,
     highs: (dryAir, dryFeels, rainyAir, rainyFeels) =>
       `En la estación seca, la máxima media es de ${dryAir}\u00a0°C, con sensación de ${dryFeels}\u00a0°C. En la lluviosa, es de ${rainyAir}\u00a0°C, con sensación de ${rainyFeels}\u00a0°C.`,
     chartLabel: "Máxima diaria, sensación térmica máxima y lluvia, mes a mes. La tabla de abajo tiene los valores.",

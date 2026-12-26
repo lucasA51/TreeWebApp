@@ -186,9 +186,11 @@ export const pt: Messages = {
   climate: {
     label: "Clima por estação",
     title: "O clima ao longo do ano",
-    finding: (dry, rainy) => `Com a umidade, as tardes parecem de ${dry} na estação seca e ${rainy} na chuvosa.`,
+    finding: (dry, rainy) => `Com a umidade, as tardes parecem ${dry} na estação seca e ${rainy} na chuvosa.`,
     warmer: (degrees) => `${degrees}\u00a0°C mais quentes`,
     cooler: (degrees) => `${degrees}\u00a0°C mais frias`,
+    alsoWarmer: (degrees) => `${degrees}\u00a0°C`,
+    alsoCooler: (degrees) => `${degrees}\u00a0°C`,
     highs: (dryAir, dryFeels, rainyAir, rainyFeels) =>
       `Na estação seca, a média máxima é de ${dryAir}\u00a0°C, com sensação de ${dryFeels}\u00a0°C. Na chuvosa, é de ${rainyAir}\u00a0°C, com sensação de ${rainyFeels}\u00a0°C.`,
     chartLabel: "Máxima diária, sensação térmica máxima e chuva, mês a mês. A tabela abaixo traz os valores.",
