@@ -16,7 +16,8 @@ const COLUMNS: readonly { key: keyof Messages["climate"]["columns"]; unit: strin
 ];
 
 /** The space beside the plots, which the season names over the canvas share. */
-const PLOT = { left: 30, right: 62 };
+const PLOT = { left: 30, right: 6 };
+const TEMPERATURES_TOP = 160;
 
 /** The part of the first plot, from its top, that stays free of bars. */
 const NAMES_SHARE = 0.37;
@@ -41,7 +42,8 @@ function seasonRuns({ climatology }: ClimateSeries) {
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function buildOption({ t: { climate: t, range }, fixed, month: monthName }: I18n, { climatology, monthly }: ClimateSeries): ChartOption {
+function buildOption({ t: { climate: t, range }, fixed, signed, month: monthName }: I18n, { climatology, monthly }: ClimateSeries): ChartOption {
+  const signedEffect = (effect: number) => (effect === 0 ? fixed(0, 1) : signed(effect, 1));
   const months = climatology.map(({ month }) => monthName(month, "short"));
   const monthAxis = {
     ...AXIS_STYLE,
@@ -58,7 +60,7 @@ function buildOption({ t: { climate: t, range }, fixed, month: monthName }: I18n
     splitNumber: 3,
     nameTextStyle: { ...AXIS_STYLE.nameTextStyle, align: "left" as const, padding: [0, 0, 0, -30] },
   };
-  const line = (id: string, key: keyof ClimateValues, name: string, color: string, labelShift: number) => ({
+  const line = (id: string, key: keyof ClimateValues, color: string) => ({
     id,
     type: "line" as const,
     xAxisIndex: 1,
@@ -67,8 +69,6 @@ function buildOption({ t: { climate: t, range }, fixed, month: monthName }: I18n
     symbol: "none",
     itemStyle: { color },
     lineStyle: { color, width: 2 },
-    // The name stands at the end of its line, so the chart needs no legend.
-    endLabel: { show: true, formatter: name, color: COLORS.soft, fontSize: 11, offset: [2, labelShift] },
   });
   /** Two unseen lines, the second stacked on the first, with the band between them filled. */
   const bandEdge = (id: string, data: number[], fill = "transparent") => ({
@@ -90,7 +90,7 @@ function buildOption({ t: { climate: t, range }, fixed, month: monthName }: I18n
     textStyle: CHART_TEXT,
     grid: [
       { ...PLOT, top: 24, height: 92 },
-      { ...PLOT, top: 160, height: 84 },
+      { ...PLOT, top: TEMPERATURES_TOP, height: 84 },
       { ...PLOT, top: 288, height: 50 },
     ],
     xAxis: [
@@ -130,7 +130,7 @@ function buildOption({ t: { climate: t, range }, fixed, month: monthName }: I18n
           const years = range(fixed(Math.min(...all), digits), fixed(Math.max(...all), digits));
           return [t.columns[key], `${fixed(climatology[dataIndex]![key], digits)}${unit} (${years})`] as const;
         });
-        const effect = [t.humidityEffect, `${fixed(humidityEffect(climatology[dataIndex]!), 1)}\u00a0°C`] as const;
+        const effect = [t.humidityEffect, `${signedEffect(humidityEffect(climatology[dataIndex]!))}\u00a0°C`] as const;
         const name = capitalized(monthName(month, "long"));
         return tooltipContent(is_rainy ? t.rainyMonth(name) : t.dryMonth(name), [effect, ...rows]);
       },
@@ -147,12 +147,12 @@ function buildOption({ t: { climate: t, range }, fixed, month: monthName }: I18n
             : effect;
         }),
         itemStyle: { color: COLORS.warm, borderRadius: [3, 3, 0, 0] },
-        label: { show: true, position: "top", distance: 3, color: COLORS.ink, fontSize: 10, formatter: ({ value }) => fixed(Number(value), 1) },
+        label: { show: true, position: "top", distance: 3, color: COLORS.ink, fontSize: 10, formatter: ({ value }) => signedEffect(Number(value)) },
       },
       bandEdge("air-edge", climatology.map(({ temperature_max_c }) => temperature_max_c)),
       bandEdge("humidity-band", climatology.map((values) => values.heat_index_max_c - values.temperature_max_c), COLORS.band),
-      line("feels-like", "heat_index_max_c", t.feelsLike, COLORS.warm, -4),
-      line("air", "temperature_max_c", t.air, COLORS.soft, 4),
+      line("feels-like", "heat_index_max_c", COLORS.warm),
+      line("air", "temperature_max_c", COLORS.soft),
       {
         id: "rain",
         type: "bar",
@@ -211,6 +211,18 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
               </span>
             ) : null,
           )}
+        </div>
+        {/* The lines are named beside their axis title, so that the plots keep the full width for the values on the bars. */}
+        <div aria-hidden className="pointer-events-none absolute right-1.5 flex gap-3 text-2xs text-soft" style={{ top: TEMPERATURES_TOP - 29 }}>
+          {[
+            { name: t.feelsLike, color: COLORS.warm },
+            { name: t.air, color: COLORS.soft },
+          ].map(({ name, color }) => (
+            <span key={name} className="flex items-center gap-1.5">
+              <span className="h-0.5 w-3 rounded-full" style={{ backgroundColor: color }} />
+              {name}
+            </span>
+          ))}
         </div>
       </div>
       <details className="text-xs text-muted">
