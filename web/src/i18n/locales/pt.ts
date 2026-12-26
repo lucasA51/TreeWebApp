@@ -61,7 +61,7 @@ export const pt: Messages = {
     title: "Mapa",
     zoomIn: "Aproximar",
     zoomOut: "Afastar",
-    toggleAttribution: "Mostrar ou ocultar os créditos",
+    toggleAttribution: "Mostrar ou ocultar as fontes do mapa",
     layers: "Camadas do mapa",
     filters: "Filtros do mapa",
     stopFiltering: (place) => `Parar de filtrar por ${place}`,
