@@ -69,7 +69,7 @@ export function useScope(): Scope {
     };
     const fail = (error: unknown) => {
       console.error(error);
-      setError("The statistics could not be calculated. Reload the page.");
+      setError("stats");
     };
     worker.addEventListener("error", fail);
 

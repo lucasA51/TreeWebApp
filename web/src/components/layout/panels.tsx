@@ -6,6 +6,7 @@ import { ComparePanel } from "@/components/panels/ComparePanel";
 import { HeatPanel } from "@/components/panels/HeatPanel";
 import { PanelPlaceholder } from "@/components/panels/PanelPlaceholder";
 import { PrioritiesPanel } from "@/components/panels/PrioritiesPanel";
+import { useI18n } from "@/i18n/useI18n";
 import { useMapStore } from "@/store/useMapStore";
 import type { Scope } from "@/workers/useScope";
 
@@ -13,19 +14,19 @@ export type PanelId = "layers" | "heat" | "priorities" | "compare" | "climate";
 
 export interface PanelInfo {
   id: PanelId;
-  label: string;
   Icon: LucideIcon;
 }
 
-export const LAYERS_PANEL: PanelInfo = { id: "layers", label: "Layers", Icon: Layers };
+export const LAYERS_PANEL: PanelInfo = { id: "layers", Icon: Layers };
 export const DATA_PANELS: readonly PanelInfo[] = [
-  { id: "heat", label: "Heat", Icon: ChartScatter },
-  { id: "priorities", label: "Priorities", Icon: ListOrdered },
-  { id: "compare", label: "Compare", Icon: Columns2 },
-  { id: "climate", label: "Climate", Icon: CloudSun },
+  { id: "heat", Icon: ChartScatter },
+  { id: "priorities", Icon: ListOrdered },
+  { id: "compare", Icon: Columns2 },
+  { id: "climate", Icon: CloudSun },
 ];
 
 export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scope: Scope; onShowMap: () => void }) {
+  const { t } = useI18n();
   const cityData = useMapStore((state) => state.cityData);
   const climate = useMapStore((state) => state.climate);
   const placeholder = (
@@ -51,6 +52,6 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
       if (climate) return <SeasonalClimate climate={climate} />;
       // The climate loads after the rest, so it can still be on its way.
       if (!cityData || cityData.metrics.context_provenance.climate) return placeholder;
-      return <p className="px-5 py-4 text-ui text-muted">This city has no climate history yet.</p>;
+      return <p className="px-5 py-4 text-ui text-muted">{t.noClimate}</p>;
   }
 }

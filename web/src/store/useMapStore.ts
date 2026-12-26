@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { type HexLayer, type HexLayerId, type LayerId, topLayer } from "@/components/map/layers";
+import type { Messages } from "@/i18n/locales/en";
 import type { CityData } from "@/lib/data";
 import { boundsOf } from "@/lib/geometry";
 import type { Bounds, CityConfig, CityIndex, ClimateSeries, H3CellMetrics, H3CellRecord } from "@/types/spatial";
@@ -17,6 +18,9 @@ export interface Viewport {
 }
 
 type HoverSource = "map" | "chart";
+
+/** What went wrong, as the name of its message. */
+type ErrorKey = keyof Messages["errors"];
 
 /** The two neighborhoods being compared. */
 export type Pins = readonly [string | null, string | null];
@@ -40,7 +44,7 @@ export interface MapState {
   selectedIds: ReadonlySet<string>;
   /** How the cells in scope spread over a layer's legend. */
   histogram: Histogram | null;
-  error: string | null;
+  error: ErrorKey | null;
 
   setCityIndex: (index: CityIndex) => void;
   setCity: (id: string) => void;
@@ -61,7 +65,7 @@ export interface MapState {
   setSelected: (ids: Iterable<string>) => void;
   toggleSelected: (id: string) => void;
   setHistogram: (histogram: Histogram | null) => void;
-  setError: (message: string) => void;
+  setError: (error: ErrorKey) => void;
 }
 
 const NO_PINS: Pins = [null, null];

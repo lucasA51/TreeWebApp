@@ -112,6 +112,17 @@
   }
 }
 
+/* The prerendered English stays unseen while another language loads. If that never ends, it shows after all. */
+[data-locale-pending] body {
+  visibility: hidden;
+  animation: show 0s 4s forwards;
+}
+@keyframes show {
+  to {
+    visibility: visible;
+  }
+}
+
 :root {
   --nav-height: calc(60px + env(safe-area-inset-bottom));
 }

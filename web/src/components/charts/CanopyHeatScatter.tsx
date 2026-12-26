@@ -3,9 +3,10 @@
 import type { ECharts } from "echarts/core";
 import { BoxSelect, Lasso } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AXIS_STYLE, CHART_TEXT, type ChartOption, COLORS, signedTick, TOOLTIP_STYLE, tooltipContent, useChart } from "@/components/charts/echarts";
+import { AXIS_STYLE, CHART_TEXT, type ChartOption, COLORS, TOOLTIP_STYLE, tooltipContent, useChart } from "@/components/charts/echarts";
 import { cssColor } from "@/components/map/colorScale";
-import { HEX_LAYERS, METRIC_TEXT } from "@/components/map/layers";
+import { HEX_LAYERS } from "@/components/map/layers";
+import { getI18n, useI18n } from "@/i18n/useI18n";
 import { type BrushArea, type Point, pointsInArea } from "@/lib/geometry";
 import { useMapStore } from "@/store/useMapStore";
 import { NO_CLASS, type ScopeView, X_METRIC, Y_METRIC } from "@/workers/statsEngine";
@@ -13,8 +14,8 @@ import { NO_CLASS, type ScopeView, X_METRIC, Y_METRIC } from "@/workers/statsEng
 type Tool = "rect" | "polygon";
 
 const TOOLS = [
-  { id: "rect", label: "Box", Icon: BoxSelect },
-  { id: "polygon", label: "Lasso", Icon: Lasso },
+  { id: "rect", name: "box", action: "selectWithBox", Icon: BoxSelect },
+  { id: "polygon", name: "lasso", action: "selectWithLasso", Icon: Lasso },
 ] as const;
 
 /** ECharts' event for an area being drawn, in pixels. A box is [[left, right], [top, bottom]]. */
@@ -59,7 +60,6 @@ const BASE_OPTION: ChartOption = {
     max: 100,
     interval: 25,
     axisLabel: { ...AXIS_STYLE.axisLabel, formatter: "{value}%" },
-    name: "Canopy cover",
     nameLocation: "middle",
     nameGap: 24,
     splitLine: { show: false },
@@ -68,7 +68,7 @@ const BASE_OPTION: ChartOption = {
     ...AXIS_STYLE,
     type: "value",
     // The axis ends where the data does, which is not always on a tick.
-    axisLabel: { ...AXIS_STYLE.axisLabel, showMaxLabel: false, formatter: signedTick },
+    axisLabel: { ...AXIS_STYLE.axisLabel, showMaxLabel: false },
     splitLine: { ...AXIS_STYLE.splitLine, showMaxLine: false },
   },
   tooltip: TOOLTIP_STYLE,
@@ -105,6 +105,7 @@ function yScale([low, high]: [number, number]) {
 const limit = (at: { xAxis: number } | { yAxis: number }) => ({ ...at, lineStyle: { type: [2, 3] as [number, number] }, label: { show: false } });
 
 export function CanopyHeatScatter({ view }: { view: ScopeView }) {
+  const { t, integer } = useI18n();
   const elementRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLSpanElement>(null);
   const viewRef = useRef(view);
@@ -128,11 +129,11 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
           const id = cellAt(Array.isArray(params) ? params[0]! : params);
           const cell = id && useMapStore.getState().cityData?.cells.get(id);
           if (!cell) return "";
+          const i18n = getI18n();
           const rows = ([X_METRIC, Y_METRIC] as const).map((metric) => {
-            const { label, format } = METRIC_TEXT[metric]!;
-            return [label, format(cell[metric]!)] as const;
+            return [i18n.t.metrics[metric], i18n.metric(metric, cell[metric]!)] as const;
           });
-          return tooltipContent(cell.neighborhood_name, rows);
+          return tooltipContent(i18n.data(cell.neighborhood_name), rows);
         },
       },
     });
@@ -165,6 +166,13 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
   }, [chart, tool]);
 
   useEffect(() => {
+    chart?.setOption<ChartOption>({
+      xAxis: { name: t.metrics[X_METRIC] },
+      yAxis: { axisLabel: { formatter: (value: number) => (value > 0 ? `+${integer(value)}` : integer(value)) } },
+    });
+  }, [chart, t, integer]);
+
+  useEffect(() => {
     viewRef.current = view;
     const { points, classStarts, colorBy, stats, selectedPoints, yRange } = view;
     const count = points.length / 2;
@@ -190,7 +198,7 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
           type: "line",
           markLine: {
             data: [
-              { yAxis: 0, label: { formatter: "City mean" } },
+              { yAxis: 0, label: { formatter: t.cityMean } },
               ...(limits?.canopy_cover_pct ?? []).map((xAxis) => limit({ xAxis })),
               ...(limits?.uhi_anomaly_delta_t ?? []).map((yAxis) => limit({ yAxis })),
             ],
@@ -201,7 +209,7 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
         { id: "selected", type: "scatter", data: selectedPoints, symbolSize: symbolSize + 1 },
       ],
     });
-  }, [chart, view, breaks]);
+  }, [chart, view, breaks, t]);
 
   // The ring is not part of the chart: any change to the chart redraws every point and closes the tooltip.
   useEffect(() => {
@@ -217,19 +225,19 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
   return (
     <figure>
       <figcaption className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 text-xs text-muted">Ground vs. city mean (°C)</span>
-        <span role="group" aria-label="Select points" className="flex shrink-0 rounded-lg bg-surface p-0.5">
-          {TOOLS.map(({ id, label, Icon }) => (
+        <span className="min-w-0 flex-1 text-xs text-muted">{t.heat.yAxis}</span>
+        <span role="group" aria-label={t.heat.selectPoints} className="flex shrink-0 rounded-lg bg-surface p-0.5">
+          {TOOLS.map(({ id, name, action, Icon }) => (
             <button
               key={id}
               type="button"
               aria-pressed={tool === id}
-              title={`Select points with a ${label.toLowerCase()}`}
+              title={t.heat[action]}
               onClick={() => setTool(tool === id ? null : id)}
               className="flex h-10 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink lg:h-7"
             >
               <Icon aria-hidden className="size-3.5" />
-              {label}
+              {t.heat[name]}
             </button>
           ))}
         </span>
@@ -238,7 +246,7 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
         <div
           ref={elementRef}
           role="img"
-          aria-label="Scatter plot of canopy cover against ground temperature, one point per hexagon. The table above gives its statistics."
+          aria-label={t.heat.chartLabel}
           className={`size-full ${tool ? "touch-none" : ""}`}
         />
         <span ref={ringRef} hidden className="pointer-events-none absolute -left-2 -top-2 size-4 rounded-full border-2 border-ink" />

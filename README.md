@@ -22,6 +22,14 @@ The built site can be installed, and works without a connection after one visit.
 - City data comes from the network first. The last copy is used when there is no connection, or when an answer takes more than 5 seconds.
 - Map tiles are stored as they are viewed, up to 500 byte ranges, so offline the map shows the places seen before.
 
+### Languages
+
+The app is in English, Portuguese and Spanish. It opens in the language chosen last, or else in the browser's, or else in English. The menu beside the city changes it without reloading the page.
+
+The text is in `web/src/i18n/locales/`, one file for each language. English is part of the first download, and the others load when they are needed. `en.ts` defines the keys, so `npm run typecheck` fails when another language lacks one. Notes that come from the data files are translated under `data` in the same files: after changing one in the pipeline, change it there too, or `npm test` fails.
+
+To add a language, write its file and add it to `LOCALES` and `LOCALE_NAMES` in `config.ts`, `FORMAT_LOCALES` in `createI18n.ts` and `LOADERS` in `useI18n.ts`. The type checker points to each of these places.
+
 ## Rebuild the data
 
 Needs Python 3.11 or later and [tippecanoe](https://github.com/felt/tippecanoe#installation) (`brew install tippecanoe`, or build it from source on Linux).

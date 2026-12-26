@@ -1,8 +1,10 @@
 import { ChevronDown } from "lucide-react";
+import { useI18n } from "@/i18n/useI18n";
 import { selectActiveCity, useMapStore } from "@/store/useMapStore";
 
 /** The page's title and, once there is more than one city, the menu to change it. */
 export function CitySwitcher({ className = "" }: { className?: string }) {
+  const { t } = useI18n();
   const city = useMapStore(selectActiveCity);
   const cities = useMapStore((state) => state.cityIndex?.cities);
   const setCity = useMapStore((state) => state.setCity);
@@ -12,7 +14,7 @@ export function CitySwitcher({ className = "" }: { className?: string }) {
     <div className="relative flex w-fit max-w-full items-center">
       <h1 className="sr-only">{city.name}</h1>
       <select
-        aria-label="City"
+        aria-label={t.city}
         value={city.id}
         onChange={(event) => setCity(event.target.value)}
         // As wide as the chosen name, where the browser can. At least 16px on phones, or Safari zooms the page.

@@ -1,4 +1,5 @@
 import { Download } from "lucide-react";
+import { useI18n } from "@/i18n/useI18n";
 import { type ExportFormat, exportCells, saveFile } from "@/lib/exportCells";
 import { useMapStore } from "@/store/useMapStore";
 
@@ -16,6 +17,7 @@ export function DownloadCells({
   isSelection: boolean;
   listCells: () => Promise<string[]>;
 }) {
+  const { t, integer } = useI18n();
   const download = async (format: ExportFormat) => {
     const { cityData, setError } = useMapStore.getState();
     if (!cityData) return;
@@ -23,13 +25,13 @@ export function DownloadCells({
       saveFile(exportCells(await listCells(), cityData, format));
     } catch (error) {
       console.error(error);
-      setError("The file could not be created.");
+      setError("file");
     }
   };
   return (
     <div className="flex items-center gap-2 border-t border-line pt-4 text-xs text-muted">
       <p className="min-w-0 flex-1">
-        Download the {count.toLocaleString("en")} {isSelection ? "selected" : ""} {count === 1 ? "hexagon" : "hexagons"} with every metric
+        {isSelection ? t.download.selected(count, integer(count)) : t.download.all(count, integer(count))}
       </p>
       {FORMATS.map(({ id, label }) => (
         <button

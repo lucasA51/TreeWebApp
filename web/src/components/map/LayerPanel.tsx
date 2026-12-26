@@ -3,10 +3,13 @@
 import { Eye, EyeOff } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { CitySwitcher } from "@/components/layout/CitySwitcher";
+import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { MethodologyButton } from "@/components/layout/Methodology";
 import { BIVARIATE, cssColor, cssGradient } from "@/components/map/colorScale";
-import { HEX_LAYERS, type HexLayer, isAvailable, METRIC_TEXT, TREES_LAYER } from "@/components/map/layers";
+import { HEX_LAYERS, type HexLayer, isAvailable, TREES_LAYER } from "@/components/map/layers";
 import { LayerLegend, ProvenanceBadges, SourceLines } from "@/components/map/MapLegend";
+import type { I18n } from "@/i18n/createI18n";
+import { useI18n } from "@/i18n/useI18n";
 import { selectHasFailed, selectHoveredCell, selectIsLoading, selectTopLayer, useMapStore } from "@/store/useMapStore";
 import type { H3CellRecord } from "@/types/spatial";
 
@@ -20,19 +23,23 @@ function useLayerState(layer: AnyLayer) {
   return { isOn: isVisible && available, available, disabled: hasFailed || !available };
 }
 
-const UNAVAILABLE = "Not available for this city";
-
 /** Desktop: the city and its layers. A name shows that layer alone, and an eye adds one or takes it away. */
 export function LayerSwitcher() {
+  const { t } = useI18n();
   const isLoading = useMapStore(selectIsLoading);
   return (
-    <section aria-label="Map layers" className="glass w-70 shrink-0 rounded-xl">
-      <header className="flex items-start gap-2 border-b border-line py-2.5 pl-3.5 pr-2">
-        <div className="min-w-0 flex-1">
-          <CitySwitcher className="font-serif text-base text-ink" />
-          <p className="text-xs text-muted">{isLoading ? "Loading data…" : "Urban trees and heat"}</p>
+    <section aria-label={t.map.layers} className="glass w-70 shrink-0 rounded-xl">
+      <header className="border-b border-line py-2 pl-3.5 pr-2">
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <CitySwitcher className="font-serif text-base text-ink" />
+          </div>
+          <MethodologyButton compact />
         </div>
-        <MethodologyButton compact />
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-xs text-muted">{isLoading ? t.loading : t.tagline}</p>
+          <LanguageSwitcher className="h-7 rounded-lg px-1.5 text-xs" />
+        </div>
       </header>
       <ul className="space-y-px p-1.5">
         {HEX_LAYERS.map((layer) => (
@@ -52,7 +59,9 @@ function swatch({ legend }: HexLayer): string {
 }
 
 function SwitcherRow({ layer }: { layer: HexLayer }) {
-  const { id, label, description } = layer;
+  const { id } = layer;
+  const { t } = useI18n();
+  const { label, description } = t.layers[id];
   const { isOn, available, disabled } = useLayerState(layer);
   const { switchToLayer, updateLayer } = useMapStore.getState();
   const Icon = isOn ? Eye : EyeOff;
@@ -62,7 +71,7 @@ function SwitcherRow({ layer }: { layer: HexLayer }) {
         type="button"
         aria-pressed={isOn}
         disabled={disabled}
-        title={available ? description : UNAVAILABLE}
+        title={available ? description : t.map.unavailable}
         onClick={() => switchToLayer(id)}
         className="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg pl-2 text-left text-ui text-soft hover:text-ink disabled:opacity-50 aria-pressed:font-medium aria-pressed:text-ink"
       >
@@ -72,8 +81,8 @@ function SwitcherRow({ layer }: { layer: HexLayer }) {
       {!disabled && (
         <button
           type="button"
-          aria-label={`${isOn ? "Hide" : "Also show"} ${label}`}
-          title={isOn ? "Hide" : "Also show"}
+          aria-label={isOn ? t.map.hideLayer(label) : t.map.alsoShowLayer(label)}
+          title={isOn ? t.map.hide : t.map.alsoShow}
           onClick={() => updateLayer(id, { visible: !isOn })}
           className={`grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:text-ink ${isOn ? "" : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"}`}
         >
@@ -85,6 +94,7 @@ function SwitcherRow({ layer }: { layer: HexLayer }) {
 }
 
 function TreesRow() {
+  const { t } = useI18n();
   const { available, disabled } = useLayerState(TREES_LAYER);
   const inRange = useMapStore((state) => state.treesInRange);
   return (
@@ -93,8 +103,8 @@ function TreesRow() {
         <TreeDot />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-ui text-soft">{TREES_LAYER.label}</span>
-        <span className="block text-2xs text-muted">{!available ? UNAVAILABLE : inRange ? "Each dot is one tree" : "Shown at street level"}</span>
+        <span className="block text-ui text-soft">{t.layers.trees.label}</span>
+        <span className="block text-2xs text-muted">{!available ? t.map.unavailable : inRange ? t.map.treeDot : t.map.treesAtStreetLevel}</span>
       </span>
       <LayerSwitch layer={TREES_LAYER} />
     </label>
@@ -102,25 +112,26 @@ function TreesRow() {
 }
 
 /** What the layer shows of one cell, in the order of its axes. */
-function reading({ legend, metrics }: HexLayer, cell: H3CellRecord): string {
+function reading({ t, metric: format }: I18n, { legend, metrics }: HexLayer, cell: H3CellRecord): string {
   const shown = legend === "bivariate" ? metrics : metrics.slice(0, 1);
   return shown
     .map((metric) => {
       const value = cell[metric];
-      return value === null ? "No data" : METRIC_TEXT[metric]!.format(value);
+      return value === null ? t.noData : format(metric, value);
     })
     .join(" · ");
 }
 
 /** The legend of the layer on top. On desktop it also holds that layer's opacity and sources, which phones have in the list. */
 export function LegendCard({ detailed }: { detailed: boolean }) {
+  const { t } = useI18n();
   const layer = useMapStore(selectTopLayer);
   const hasFailed = useMapStore(selectHasFailed);
   if (!layer || hasFailed) return null;
   return (
-    <section aria-label="Legend" className="glass w-70 max-w-full overflow-y-auto overscroll-contain rounded-xl px-3.5 pb-3 pt-2.5">
-      <h2 className="truncate text-ui font-semibold text-ink">{layer.label}</h2>
-      {detailed ? <p className="mb-2 text-pretty text-xs text-muted">{layer.description}</p> : <TappedCell layer={layer} />}
+    <section aria-label={t.legend.title} className="glass w-70 max-w-full overflow-y-auto overscroll-contain rounded-xl px-3.5 pb-3 pt-2.5">
+      <h2 className="truncate text-ui font-semibold text-ink">{t.layers[layer.id].label}</h2>
+      {detailed ? <p className="mb-2 text-pretty text-xs text-muted">{t.layers[layer.id].description}</p> : <TappedCell layer={layer} />}
       <LayerLegend layer={layer} withHistogram={detailed} />
       {detailed && (
         <>
@@ -137,16 +148,17 @@ export function LegendCard({ detailed }: { detailed: boolean }) {
 
 /** Phones: the legend names the tapped hexagon, so that no box covers the map. */
 function TappedCell({ layer }: { layer: HexLayer }) {
+  const i18n = useI18n();
   const cell = useMapStore(selectHoveredCell);
   return (
     <p role="status" className="mb-2 flex items-baseline justify-between gap-3 text-xs text-muted">
       {cell ? (
         <>
-          <span className="truncate text-soft">{cell.neighborhood_name}</span>
-          <span className="shrink-0 font-semibold tabular-nums text-ink">{reading(layer, cell)}</span>
+          <span className="truncate text-soft">{i18n.data(cell.neighborhood_name)}</span>
+          <span className="shrink-0 font-semibold tabular-nums text-ink">{reading(i18n, layer, cell)}</span>
         </>
       ) : (
-        layer.description
+        i18n.t.layers[layer.id].description
       )}
     </p>
   );
@@ -178,14 +190,15 @@ export function LayerList() {
 }
 
 function LayerRow({ layer, children }: { layer: AnyLayer; children: ReactNode }) {
+  const { t } = useI18n();
   const { isOn, available, disabled } = useLayerState(layer);
   const provenance = useMapStore((state) => state.cityData?.metrics.provenance);
   return (
     <li className="px-5 py-3">
       <label className={`flex min-h-11 items-center gap-3 ${available ? "cursor-pointer" : "opacity-60"}`}>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-ink">{layer.label}</span>
-          <span className="block text-xs text-muted">{available ? layer.description : UNAVAILABLE}</span>
+          <span className="block text-sm font-medium text-ink">{t.layers[layer.id].label}</span>
+          <span className="block text-xs text-muted">{available ? t.layers[layer.id].description : t.map.unavailable}</span>
         </span>
         <LayerSwitch layer={layer} />
       </label>
@@ -226,19 +239,20 @@ function LayerSwitch({ layer }: { layer: AnyLayer }) {
   );
 }
 
-function OpacitySlider({ layer: { id, label } }: { layer: AnyLayer }) {
+function OpacitySlider({ layer: { id } }: { layer: AnyLayer }) {
+  const { t } = useI18n();
   const percent = useMapStore((state) => Math.round(state.layers[id].opacity * 100));
   const updateLayer = useMapStore((state) => state.updateLayer);
   return (
     <label className="flex items-center gap-2.5 text-xs text-muted">
-      Opacity
+      {t.map.opacity}
       <input
         type="range"
         min={0}
         max={100}
         step={5}
         value={percent}
-        aria-label={`${label} opacity`}
+        aria-label={t.map.layerOpacity(t.layers[id].label)}
         onChange={(event) => updateLayer(id, { opacity: Number(event.target.value) / 100 })}
         className="slider min-w-0 flex-1"
         style={{ "--fill": `${percent}%` } as CSSProperties}
@@ -249,10 +263,11 @@ function OpacitySlider({ layer: { id, label } }: { layer: AnyLayer }) {
 }
 
 function NoDataKey({ className }: { className: string }) {
+  const { t } = useI18n();
   return (
     <p className={`flex items-center gap-1.5 text-muted ${className}`}>
-      <span aria-hidden className="size-2.5 rounded-xs border border-muted/60" />
-      Outline only: no data, or too little
+      <span aria-hidden className="size-2.5 shrink-0 rounded-xs border border-muted/60" />
+      {t.legend.noData}
     </p>
   );
 }
@@ -260,11 +275,12 @@ function NoDataKey({ className }: { className: string }) {
 const TreeDot = () => <span aria-hidden className="size-2.5 rounded-full bg-[rgb(214_255_120)] ring-2 ring-surface" />;
 
 function TreesLegend() {
+  const { t } = useI18n();
   const inRange = useMapStore((state) => state.treesInRange);
   return (
     <p className="flex items-center gap-2 pl-0.5 text-xs text-muted">
       <TreeDot />
-      {inRange ? "Each dot is one tree" : "Zoom in to street level to see them"}
+      {inRange ? t.map.treeDot : t.map.zoomInForTrees}
     </p>
   );
 }

@@ -1,0 +1,88 @@
+import type { Locale } from "@/i18n/config";
+import { en, type Messages } from "@/i18n/locales/en";
+
+/** The metrics that the app names. */
+export type NamedMetric = keyof Messages["metrics"];
+
+/** Which regional number and month formats each language uses. */
+const FORMAT_LOCALES: Record<Locale, string> = { en: "en", pt: "pt-BR", es: "es" };
+
+/** A language's text, and numbers and dates written its way. */
+export interface I18n {
+  locale: Locale;
+  t: Messages;
+  /** Whole numbers, with their thousands grouped. */
+  integer: (value: number) => string;
+  fixed: (value: number, digits: number) => string;
+  /** Always with a sign. */
+  signed: (value: number, digits: number) => string;
+  significant: (value: number, digits: number) => string;
+  /** A metric's value with its unit. */
+  metric: (metric: NamedMetric, value: number) => string;
+  /** The month's name, from 1 for January. */
+  month: (month: number, width: "short" | "long") => string;
+  /** Text that comes in English with the city data. Names, and text that the app does not know, stay as they are. */
+  data: (text: string) => string;
+  /** A capture date or period from the city data, such as "2024-07-02 to 2026-08-26". */
+  period: (dates: string) => string;
+}
+
+const NUMBERS = /\d+(?:\.\d+)?/g;
+/** The English phrases that the data can hold, with # for each number. */
+const DATA_PHRASES = new Map(Object.entries(en.data).map(([key, phrase]) => [phrase.replace(NUMBERS, "#"), key as keyof Messages["data"]]));
+
+export function createI18n(locale: Locale, t: Messages): I18n {
+  const region = FORMAT_LOCALES[locale];
+  const formats = new Map<string, Intl.NumberFormat>();
+  const format = (value: number, options: Intl.NumberFormatOptions) => {
+    const key = JSON.stringify(options);
+    const known = formats.get(key) ?? new Intl.NumberFormat(region, options);
+    formats.set(key, known);
+    return known.format(value).replace("-", "−"); // a real minus, as wide as the plus
+  };
+  const integer = (value: number) => format(value, { maximumFractionDigits: 0 });
+  const fixed = (value: number, digits: number) => format(value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const signed = (value: number, digits: number) => `${value < 0 ? "−" : "+"}${fixed(Math.abs(value), digits)}`;
+
+  const metrics: Record<NamedMetric, (value: number) => string> = {
+    street_arborization_pct: (value) => `${fixed(value, 0)}%`,
+    canopy_cover_pct: (value) => `${fixed(value, 0)}%`,
+    ndvi_mean: (value) => fixed(value, 2),
+    uhi_anomaly_delta_t: (value) => `${signed(value, 1)}\u00a0°C`,
+    lst_celsius: (value) => `${fixed(value, 1)}\u00a0°C`,
+    priority_planting_score: (value) => t.ofHundred(fixed(value, 0)),
+  };
+
+  const phrase = (text: string): string | undefined => {
+    const key = DATA_PHRASES.get(text.replace(NUMBERS, "#"));
+    if (!key) return undefined;
+    const numbers = (text.match(NUMBERS) ?? []).values();
+    return t.data[key].replace(/#/g, () => {
+      const number = numbers.next().value ?? "";
+      const decimals = number.split(".")[1];
+      return decimals ? fixed(Number(number), decimals.length) : number;
+    });
+  };
+
+  return {
+    locale,
+    t,
+    integer,
+    fixed,
+    signed,
+    significant: (value, digits) => format(value, { minimumSignificantDigits: digits, maximumSignificantDigits: digits }),
+    metric: (metric, value) => metrics[metric](value),
+    month: (month, width) => new Date(Date.UTC(2000, month - 1)).toLocaleString(region, { month: width, timeZone: "UTC" }),
+    // A note can be several sentences, each with its own translation.
+    data: (text) =>
+      phrase(text) ??
+      text
+        .split(/(?<=\.) /)
+        .map((sentence) => phrase(sentence) ?? sentence)
+        .join(" "),
+    period: (dates) => {
+      const [from, to] = dates.split(" to ");
+      return from && to ? t.range(from, to) : dates;
+    },
+  };
+}
