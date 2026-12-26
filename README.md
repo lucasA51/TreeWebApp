@@ -1,6 +1,6 @@
 # Arbor Dashboard
 
-An interactive map of urban tree coverage and heat, for four Brazilian cities: São Luís, Teresina, Rio de Janeiro and Cuiabá. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
+An interactive map of urban tree coverage and heat, for six Brazilian cities: São Luís, Teresina, Rio de Janeiro, Cuiabá, São Paulo and Belém. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
 
 ## Run the web app
 
@@ -54,7 +54,7 @@ Each script accepts `--city <id>`. Step 1 takes a few minutes the first time, mo
 | Monthly climate | Open-Meteo archive (ECMWF reanalysis) | No climate chart |
 | Individual trees | OpenStreetMap by Overpass | OpenStreetMap by Overture Maps |
 | Municipal boundary | IBGE | Overture Maps, then the bounding box |
-| Neighborhood names | IBGE, else the nearest Overture place | "Unnamed area" |
+| Neighborhood names | IBGE neighborhoods, else its districts, else the nearest Overture place | "Unnamed area" |
 | Basemap | Overture Maps (OpenStreetMap, ODbL) | Boundary only |
 
 Street trees are the only metric with sample data. When it is used, `is_fixture` is `true` in `<city>_metrics.json` and the app shows a warning. Step 1 refuses to replace real published data with sample or empty data unless you pass `--offline`.
@@ -62,13 +62,13 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 ### How the metrics are made
 
 - **Canopy cover** is the share of land with NDVI of 0.6 or more. It counts any dense green vegetation, so some tall grass is included.
-- **Heat** (`uhi_anomaly_delta_t`) is a cell's ground temperature minus the mean of all land in the municipality, forest and mangrove included. Ground temperature is not air temperature: on a sunny morning roofs and asphalt are far hotter than the air. In a city with mountains, such as Rio de Janeiro, height and shade cool the ground too, so not all of the forest's coolness comes from its trees.
+- **Heat** (`uhi_anomaly_delta_t`) is a cell's ground temperature minus the mean of all land in the municipality, forest and mangrove included. Ground temperature is not air temperature: on a sunny morning roofs and asphalt are far hotter than the air. In a city with mountains, such as Rio de Janeiro or São Paulo, height and shade cool the ground too, so not all of the forest's coolness comes from its trees.
 - **Impervious surface** is the share of land that WorldCover classifies as built-up.
 - **Planting priority** is heat above the city mean × population density × the share of land without canopy, scaled so the highest cell of each hexagon size is 100. Cells cooler than the mean score 0.
 - **Mapped trees** are only those volunteers have added to OpenStreetMap. The count says more about mapping than about trees.
 - **Climate** values describe one point in the city, averaged over the years set under `climate` in `cities.yaml`. "Feels like" is the US National Weather Service heat index from hourly air temperature and humidity in the shade. Rainy months are those with more than a twelfth of the year's rain.
 
-- **Neighborhood figures** are averages over a neighborhood's small hexagons, except street arborization, which counts its block faces. The arborization gap is the distance to `arborization_target_pct` in `cities.yaml`. Teresina's neighborhoods come from the census. São Luís has none there, so each hexagon belongs to the nearest named place and the limits are approximate. The same goes for rural hexagons in any city.
+- **Neighborhood figures** are averages over a neighborhood's small hexagons, except street arborization, which counts its block faces. The arborization gap is the distance to `arborization_target_pct` in `cities.yaml`. Neighborhoods come from the census where it names them, and São Paulo's are its 96 official districts. São Luís has neither, so each hexagon belongs to the nearest named place and the limits are approximate. The same goes for rural hexagons in any city.
 
 - **Comparing cities:** heat is relative to each city's own mean and priority to its own highest hexagon, so neither can be compared between cities. Canopy cover can only be compared roughly, because the images are from different months.
 
@@ -80,7 +80,7 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 
 Add a block to `etl/config/cities.yaml` and run the three scripts. Nothing else names a city, and the city menu lists it by itself.
 
-Take care with the months under `imagery`. They should be dry, for cloud-free images, but trees should still have their leaves, or canopy cover comes out too low. In Teresina, land with dense green vegetation falls from 42% of the urban area in June to 17% in October, so only July and August are used. São Luís is wetter and loses less of its green, so it uses July to November. Rio de Janeiro uses May to July, and Cuiabá, where the savanna dries out fastest, only May and June.
+Take care with the months under `imagery`. They should be dry, for cloud-free images, but trees should still have their leaves, or canopy cover comes out too low. In Teresina, land with dense green vegetation falls from 42% of the urban area in June to 17% in October, so only July and August are used. São Luís is wetter and loses less of its green, so it uses July to November. Rio de Janeiro and São Paulo use May to July, Cuiabá, where the savanna dries out fastest, only May and June, and Belém, which has almost no cloud-free images before July, only July and August.
 
 A city that lies across two Landsat scenes, as Teresina does, needs no extra setting: scenes of the same pass are joined first.
 

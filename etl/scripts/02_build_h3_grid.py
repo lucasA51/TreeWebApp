@@ -43,6 +43,7 @@ DECIMALS = {
     "population_density": 0,
     "priority_planting_score": 1,
 }
+FULL_COVER = 0.99  # share of the city that census areas cover when only slivers are left unnamed
 MIN_CELL_OVERLAP = 0.05  # drop boundary slivers that barely touch the municipality
 
 
@@ -174,6 +175,9 @@ def name_neighborhoods(
 
     A place inside an IBGE neighborhood, or with the name of one, is not used for cells outside
     it. Otherwise farmland would join a neighborhood of the city and distort its averages.
+
+    Where IBGE's areas cover the whole city, only cells centered just outside its limits are left.
+    They join the nearest area, not a place that happens to lie in a gap between two areas.
     """
     centroids = gpd.GeoDataFrame(geometry=grid.to_crs(epsg).centroid, crs=epsg)
     names = pd.Series(np.nan, index=grid.index, dtype=object)
@@ -182,6 +186,9 @@ def name_neighborhoods(
     if not official.empty:
         hits = gpd.sjoin(centroids, official[["neighborhood_name", "geometry"]], predicate="within")
         names.update(hits.groupby(level=0)["neighborhood_name"].first())
+        if official.area.sum() >= FULL_COVER * boundary.to_crs(epsg).area.sum():
+            nearest = gpd.sjoin_nearest(centroids, official[["neighborhood_name", "geometry"]])
+            return names.fillna(nearest.groupby(level=0)["neighborhood_name"].first())
 
     if places is not None:
         candidates = places[places["name"].notna() & places.within(boundary.union_all())].to_crs(epsg)

@@ -130,3 +130,45 @@ cities:
       # IBGE, Censo 2022, table 9586: 22,035 of 38,078 block faces have trees.
       # https://sidra.ibge.gov.br/tabela/9586
       street_arborization_mean_pct: 57.9
+
+  - id: sao-paulo
+    name: "São Paulo, SP"
+    municipality: "São Paulo"
+    uf: SP
+    ibge_code: "3550308"
+    timezone: America/Sao_Paulo
+    epsg: 31983                   # SIRGAS 2000 / UTM 23S
+    center: [-46.61, -23.57]
+    zoom: 10.1                    # fits the built-up area, 45 km wide
+    bbox: [-46.83, -24.01, -46.36, -23.35]
+    imagery:
+      # The first dry months. The Atlantic Forest in the north and south is evergreen, but the city's
+      # trees and grass fade late in winter: in built-up areas, land with NDVI of 0.6 or more falls
+      # from 7% in May and June to 3% in September. ESA WorldCover maps 9% of it as trees.
+      period: ["2024-07-01", "2026-11-30"]
+      months: [5, 6, 7]
+    fixture:
+      # IBGE, Censo 2022, table 9586: 157,234 of 285,758 block faces have trees.
+      # https://sidra.ibge.gov.br/tabela/9586
+      street_arborization_mean_pct: 55.0
+
+  - id: belem
+    name: "Belém, PA"
+    municipality: "Belém"
+    uf: PA
+    ibge_code: "1501402"
+    timezone: America/Belem
+    epsg: 31982                   # SIRGAS 2000 / UTM 22S
+    center: [-48.46, -1.43]
+    zoom: 11
+    bbox: [-48.63, -1.53, -48.29, -1.01]
+    imagery:
+      # The first dry months. Earlier ones have almost no cloud-free images. Later ones are clear
+      # too, but the city's grass and trees fade: in built-up areas, land with NDVI of 0.6 or more
+      # falls from 8% in July and August to 4% in October. ESA WorldCover maps 9% of it as trees.
+      period: ["2024-07-01", "2026-11-30"]
+      months: [7, 8]
+    fixture:
+      # IBGE, Censo 2022, table 9586: 16,548 of 47,095 block faces have trees.
+      # https://sidra.ibge.gov.br/tabela/9586
+      street_arborization_mean_pct: 35.1

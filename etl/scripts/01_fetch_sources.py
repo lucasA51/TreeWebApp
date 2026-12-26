@@ -138,6 +138,17 @@ def read_block_faces(body: bytes, city: City, present: list[str], absent: str) -
     )
 
 
+def census_areas(tracts: pd.DataFrame) -> pd.Series:
+    """Neighborhood of each tract, or its district in a city where IBGE names no neighborhood.
+
+    A city that is a single district, as most are, gets no names from it.
+    """
+    neighborhoods = tracts["NM_BAIRRO"].replace(".", None)  # "." means none
+    if neighborhoods.isna().all() and tracts["NM_DIST"].nunique() > 1:
+        return tracts["NM_DIST"]
+    return neighborhoods
+
+
 def fetch_ibge_tracts(session: requests.Session, city: City, sources: dict[str, str]) -> gpd.GeoDataFrame:
     present, absent = tree_variables(read_dictionary(download(session, sources["ibge_block_faces_dictionary"])))
     log.info("IBGE tree variables: with=%s without=%s", present, absent)
@@ -157,7 +168,7 @@ def fetch_ibge_tracts(session: requests.Session, city: City, sources: dict[str, 
     merged = tracts.merge(faces, left_on="CD_SETOR", right_on="tract_id", how="left", validate="one_to_one")
     if merged["faces_total"].notna().sum() == 0:
         raise ValueError("IBGE tract geometries and block-face table share no tract codes")
-    merged["neighborhood_name"] = merged["NM_BAIRRO"].replace(".", None)  # "." means none
+    merged["neighborhood_name"] = census_areas(merged)
     merged["tract_id"] = merged["CD_SETOR"]
     return merged[["tract_id", "faces_with_trees", "faces_total", "population", "neighborhood_name", "geometry"]]
 
