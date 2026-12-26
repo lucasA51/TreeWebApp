@@ -42,7 +42,7 @@ export const COLORS = {
   warm: "#e5812a",
   rain: "#50a6e6",
   rainySeason: "rgba(80,166,230,0.12)",
-  band: "rgba(255,255,255,0.08)",
+  band: "rgba(229,129,42,0.22)",
 } as const;
 
 export const CHART_TEXT = { fontFamily: "Inter, system-ui, sans-serif" } as const;
