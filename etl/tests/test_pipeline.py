@@ -1,5 +1,6 @@
 """Unit tests for the transformations, and contract checks on the exported files."""
 
+import dataclasses
 import gzip
 import importlib
 import io
@@ -160,6 +161,47 @@ def test_temperature_composite_ignores_which_days_a_pixel_was_seen():
     cool[0, 0] = hot[0, 99] = np.nan
     result = imagery.combine_temperatures(np.stack([cool, hot]), np.ones((1, 100), dtype=bool))
     assert np.allclose(result - result.mean(), pattern - pattern.mean(), atol=0.05)
+
+
+def test_ndvi_built_in_strips_equals_the_median_of_whole_scenes(monkeypatch):
+    grid = imagery.PixelGrid(31983, from_origin(500_000, 7_000_000, 10, 10), 7, 11)
+    images = np.random.default_rng(1).random((3, 11, 7)).astype("float32")
+    images[0, :4] = np.nan  # a scene that covers only the south
+    images[:, 9, 2] = np.nan  # never seen
+
+    def read_strip(scene: dict, _token: str, strip: imagery.PixelGrid) -> np.ndarray:
+        top = round((grid.transform.f - strip.transform.f) / 10)
+        return images[scene["n"], top : top + strip.height]
+
+    monkeypatch.setattr(imagery, "sentinel_ndvi", read_strip)
+    far_away = {"n": 0, "bbox": [10, 10, 11, 11]}
+    assert not grid.overlaps(far_away)
+    monkeypatch.setattr(imagery, "MAX_STACK_BYTES", 3 * 7 * 4 * 4)  # four rows at a time
+    result = imagery.median_ndvi([{"n": n, "bbox": [-180, -90, 180, 90]} for n in range(3)], "", grid)
+    np.testing.assert_array_equal(result, imagery.median_by_rows(images))
+    assert np.isnan(result[9, 2]) and np.isfinite(result[0]).all()
+
+
+class FakeCatalog:
+    """Two pages of scenes, the second behind a link, as Planetary Computer sends them."""
+
+    def post(self, _url, **request):
+        def scene(name: str, date: str) -> dict:
+            return {"id": name, "properties": {"datetime": date, "eo:cloud_cover": 1}}
+
+        if request["json"].get("token") == "2":
+            page = {"features": [scene("c", "2025-06-01")], "links": [{"rel": "previous", "href": "x", "body": {}}]}
+        else:
+            link = {"rel": "next", "href": "x", "body": {"token": "2"}}
+            page = {"features": [scene("b", "2025-05-01"), scene("a", "2025-01-01")], "links": [link]}
+        response = requests.Response()
+        response.status_code, response._content = 200, json.dumps(page).encode()
+        return response
+
+
+def test_scene_search_reads_every_page():
+    city = dataclasses.replace(CONFIG["cities"][0], imagery={"period": ["2025-01-01", "2025-12-31"], "months": [5, 6]})
+    assert [s["id"] for s in imagery.search(FakeCatalog(), CONFIG["sources"], city, "any", 15)] == ["b", "c"]
 
 
 def test_scenes_of_one_pass_are_grouped():
@@ -326,13 +368,15 @@ def test_every_tree_is_in_the_last_zoom_and_in_the_counts(city):
                 continue
             for tree in mapbox_vector_tile.decode(gzip.decompress(body), default_options={"y_coord_down": True})["trees"]["features"]:
                 right, down = (value / 4096 for value in tree["geometry"]["coordinates"])
+                if 1 in (right, down):
+                    continue  # on the edge of two tiles, and drawn by both: the next tile has it at 0
                 lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (y + down) / 2**zoom))))
                 drawn.append((lat, (x + right) / 2**zoom * 360 - 180))
     columns = json.loads((city.web_dir / f"{city.id}_metrics.json").read_text(encoding="utf-8"))["columns"]
     for level in CONFIG["grid"]:
         counts = {c: n for c, n, r in zip(columns["h3_index"], columns["tree_count_osm"], columns["resolution"]) if r == level["resolution"]}
-        # Hexagons that barely touch the municipality are left out, with their trees. A tree exactly
-        # on the edge of two tiles is drawn by both, in the same place.
+        # Hexagons that barely touch the municipality are left out, with their trees. The tiles round
+        # positions, which can move a tree to the next hexagon.
         counted = sum(h3.latlng_to_cell(lat, lng, level["resolution"]) in counts for lat, lng in drawn)
         assert sum(counts.values()) == pytest.approx(counted, abs=2)
 

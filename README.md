@@ -1,6 +1,6 @@
 # Arbor Dashboard
 
-An interactive map of urban tree coverage and heat, for São Luís, Maranhão, and Teresina, Piauí. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
+An interactive map of urban tree coverage and heat, for four Brazilian cities: São Luís, Teresina, Rio de Janeiro and Cuiabá. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
 
 ## Run the web app
 
@@ -54,7 +54,7 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 ### How the metrics are made
 
 - **Canopy cover** is the share of land with NDVI of 0.6 or more. It counts any dense green vegetation, so some tall grass is included.
-- **Heat** (`uhi_anomaly_delta_t`) is a cell's ground temperature minus the mean of all land in the municipality, forest and mangrove included. Ground temperature is not air temperature: on a sunny morning roofs and asphalt are far hotter than the air.
+- **Heat** (`uhi_anomaly_delta_t`) is a cell's ground temperature minus the mean of all land in the municipality, forest and mangrove included. Ground temperature is not air temperature: on a sunny morning roofs and asphalt are far hotter than the air. In a city with mountains, such as Rio de Janeiro, height and shade cool the ground too, so not all of the forest's coolness comes from its trees.
 - **Impervious surface** is the share of land that WorldCover classifies as built-up.
 - **Planting priority** is heat above the city mean × population density × the share of land without canopy, scaled so the highest cell of each hexagon size is 100. Cells cooler than the mean score 0.
 - **Mapped trees** are only those volunteers have added to OpenStreetMap. The count says more about mapping than about trees.
@@ -72,7 +72,7 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 
 Add a block to `etl/config/cities.yaml` and run the three scripts. Nothing else names a city, and the city menu lists it by itself.
 
-Take care with the months under `imagery`. They should be dry, for cloud-free images, but trees should still have their leaves, or canopy cover comes out too low. In Teresina, land with dense green vegetation falls from 42% of the urban area in June to 17% in October, so only July and August are used. São Luís is wetter and loses less of its green, so it uses July to November.
+Take care with the months under `imagery`. They should be dry, for cloud-free images, but trees should still have their leaves, or canopy cover comes out too low. In Teresina, land with dense green vegetation falls from 42% of the urban area in June to 17% in October, so only July and August are used. São Luís is wetter and loses less of its green, so it uses July to November. Rio de Janeiro uses May to July, and Cuiabá, where the savanna dries out fastest, only May and June.
 
 A city that lies across two Landsat scenes, as Teresina does, needs no extra setting: scenes of the same pass are joined first.
 

@@ -145,10 +145,11 @@ class LandPixels:
         classes, transform = landcover
         land = self.inside(classes.shape, transform) & (classes != 0) & (classes != WORLDCOVER_WATER)
 
-        fine = {"impervious_pct": 100.0 * (classes == WORLDCOVER_BUILT)}
+        percent = np.float32(100)  # single precision: a large city has 200 million pixels
+        fine = {"impervious_pct": percent * (classes == WORLDCOVER_BUILT)}
         if (ndvi := self.load("ndvi.tif")) is not None:
             fine["ndvi_mean"] = ndvi[0]
-            fine["canopy_cover_pct"] = np.where(np.isfinite(ndvi[0]), 100.0 * (ndvi[0] >= canopy_ndvi), np.nan)
+            fine["canopy_cover_pct"] = np.where(np.isfinite(ndvi[0]), percent * (ndvi[0] >= canopy_ndvi), np.float32(np.nan))
         result = result.join(self.cell_means(grid, fine, land, transform))
 
         if (lst := self.load("lst.tif")) is not None:
