@@ -87,7 +87,7 @@ describe("text from the city data", () => {
 
   it("keeps its numbers, and stays as it is in English", () => {
     const note = "Share of land with NDVI of 0.6 or more. Dry-season median of 15 images.";
-    expect(createI18n("pt", pt).data(note)).toBe("Proporção da área com NDVI de 0,6 ou mais. Mediana de 15 imagens da estação seca.");
+    expect(createI18n("pt", pt).data(note)).toBe("Proporção da área com NDVI igual ou superior a 0,6. Mediana de 15 imagens da estação seca.");
     expect(createI18n("en", en).data(note)).toBe(note);
     expect(createI18n("es", es).data("Cohab 2. Anil")).toBe("Cohab 2. Anil");
     expect(createI18n("es", es).period("2024-07 to 2026-08")).toBe("2024-07 a 2026-08");
