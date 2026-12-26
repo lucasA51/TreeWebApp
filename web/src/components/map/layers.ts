@@ -1,5 +1,6 @@
 import type { CityData } from "@/lib/data";
 import { BIVARIATE, bivariateClass, RAMPS, rampColor, rampStep, rampSteps, type Ramp, type Rgb } from "@/components/map/colorScale";
+import type { NamedMetric } from "@/i18n/createI18n";
 import type { H3CellRecord, MetricKey, MetricsFile } from "@/types/spatial";
 
 export type HexLayerId = "arborization" | "canopy" | "heat" | "bivariate" | "priority";
@@ -11,14 +12,13 @@ export const TREES_MIN_ZOOM = 14;
 export type TercileBreaks = MetricsFile["tercile_breaks"];
 
 interface LayerInfo {
-  label: string;
-  description: string;
   /** The layer is offered only when the city has all of these. */
   metrics: readonly MetricKey[];
 }
 
 export interface HexLayer extends LayerInfo {
   id: HexLayerId;
+  metrics: readonly NamedMetric[];
   legend: Ramp | "bivariate";
   /** Null where the cell has no value. */
   color: (cell: H3CellRecord, breaks: TercileBreaks) => Rgb | null;
@@ -38,8 +38,8 @@ const RAMP_BINS = 25;
 
 function rampLayer(
   id: keyof typeof RAMPS,
-  metrics: readonly [MetricKey, ...MetricKey[]],
-  info: Pick<HexLayer, "label" | "description" | "leftOut">,
+  metrics: readonly [NamedMetric, ...NamedMetric[]],
+  { leftOut }: Pick<HexLayer, "leftOut"> = {},
 ): HexLayer {
   const ramp: Ramp = RAMPS[id];
   const read =
@@ -51,13 +51,13 @@ function rampLayer(
   return {
     id,
     metrics,
-    ...info,
+    leftOut,
     legend: ramp,
     color: read((value) => rampColor(ramp, value)),
     classColors: rampSteps(ramp, RAMP_CLASSES),
     classOf: read((value) => rampStep(ramp, value, RAMP_CLASSES)),
     binColors: rampSteps(ramp, RAMP_BINS),
-    binOf: read((value) => (value === info.leftOut ? null : rampStep(ramp, value, RAMP_BINS))),
+    binOf: read((value) => (value === leftOut ? null : rampStep(ramp, value, RAMP_BINS))),
   };
 }
 
@@ -68,22 +68,11 @@ const bivariateClassOf: HexLayer["classOf"] = ({ canopy_cover_pct: canopy, uhi_a
 
 /** In drawing order: later layers cover earlier ones. */
 export const HEX_LAYERS: readonly HexLayer[] = [
-  rampLayer("arborization", ["street_arborization_pct"], {
-    label: "Street arborization",
-    description: "Block faces with at least one tree",
-  }),
-  rampLayer("canopy", ["canopy_cover_pct", "ndvi_mean"], {
-    label: "Canopy cover",
-    description: "Land under dense green vegetation (NDVI)",
-  }),
-  rampLayer("heat", ["uhi_anomaly_delta_t", "lst_celsius"], {
-    label: "Heat island",
-    description: "Ground temperature compared with the city mean",
-  }),
+  rampLayer("arborization", ["street_arborization_pct"]),
+  rampLayer("canopy", ["canopy_cover_pct", "ndvi_mean"]),
+  rampLayer("heat", ["uhi_anomaly_delta_t", "lst_celsius"]),
   {
     id: "bivariate",
-    label: "Canopy and heat",
-    description: "Both, in thirds of the populated area",
     metrics: ["canopy_cover_pct", "uhi_anomaly_delta_t"],
     legend: "bivariate",
     color: (cell, breaks) => {
@@ -95,17 +84,11 @@ export const HEX_LAYERS: readonly HexLayer[] = [
     binColors: BIVARIATE,
     binOf: bivariateClassOf,
   },
-  rampLayer("priority", ["priority_planting_score"], {
-    label: "Planting priority",
-    description: "Hot, crowded places with little canopy score highest",
-    leftOut: 0,
-  }),
+  rampLayer("priority", ["priority_planting_score"], { leftOut: 0 }),
 ];
 
 export const TREES_LAYER: LayerInfo & { id: "trees" } = {
   id: "trees",
-  label: "Mapped trees",
-  description: "Single trees recorded in OpenStreetMap",
   metrics: ["tree_count_osm"],
 };
 
@@ -116,15 +99,3 @@ export const isAvailable = (layer: LayerInfo, metrics: CityData["metrics"] | und
 /** The layer that the legend, the plot and the tooltip explain: the highest visible one. */
 export const topLayer = (layers: Record<LayerId, { visible: boolean }>, metrics: CityData["metrics"] | undefined): HexLayer | undefined =>
   HEX_LAYERS.findLast((layer) => layers[layer.id].visible && isAvailable(layer, metrics));
-
-export const signed = (value: number, digits: number) => `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(digits)}`;
-
-/** How each metric reads in the tooltip. */
-export const METRIC_TEXT: Partial<Record<MetricKey, { label: string; format: (value: number) => string }>> = {
-  street_arborization_pct: { label: "Block faces with trees", format: (v) => `${v.toFixed(0)}%` },
-  canopy_cover_pct: { label: "Canopy cover", format: (v) => `${v.toFixed(0)}%` },
-  ndvi_mean: { label: "Mean NDVI", format: (v) => v.toFixed(2).replace("-", "−") },
-  uhi_anomaly_delta_t: { label: "Versus city mean", format: (v) => `${signed(v, 1)}\u00a0°C` },
-  lst_celsius: { label: "Ground temperature", format: (v) => `${v.toFixed(1)}\u00a0°C` },
-  priority_planting_score: { label: "Planting priority", format: (v) => `${v.toFixed(0)} of 100` },
-};

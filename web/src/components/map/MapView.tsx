@@ -11,6 +11,8 @@ import { CellTooltip, moveTooltip } from "@/components/map/CellTooltip";
 import type { Rgb } from "@/components/map/colorScale";
 import { HEX_LAYERS, isAvailable, TREES_LAYER, TREES_MIN_ZOOM } from "@/components/map/layers";
 import { buildMapStyle, CELLS_SOURCE, cellSourceLayer, FIRST_OVERLAY_LAYER, LABEL_LAYER, sourceUrls } from "@/components/map/mapStyle";
+import type { Messages } from "@/i18n/locales/en";
+import { useI18n } from "@/i18n/useI18n";
 import { pmtilesProtocol } from "@/lib/archives";
 import { cityFileUrl, gridLevelAt } from "@/lib/data";
 import { keepInside } from "@/lib/geometry";
@@ -66,6 +68,17 @@ function letterMarker(letter: string, rings: LngLat[][]): Marker {
   element.className = "pointer-events-none grid size-5 place-items-center rounded-full bg-ink text-2xs font-bold text-surface ring-2 ring-surface";
   element.textContent = letter;
   return new Marker({ element, anchor: "bottom", offset: [0, -4] }).setLngLat(largest.reduce((a, b) => (b[1] > a[1] ? b : a)));
+}
+
+/** MapLibre's own controls. It takes their text only once, when the map is made. */
+function labelControls(map: MapLibreMap, { map: text }: Messages) {
+  map.getCanvas().setAttribute("aria-label", text.title);
+  const labels = { "zoom-in": text.zoomIn, "zoom-out": text.zoomOut, "attrib-button": text.toggleAttribution };
+  for (const [name, label] of Object.entries(labels)) {
+    const control = map.getContainer().querySelector<HTMLElement>(`.maplibregl-ctrl-${name}`);
+    control?.setAttribute("aria-label", label);
+    control?.setAttribute("title", label);
+  }
 }
 
 let mapLibreConfigured = false;
@@ -124,6 +137,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   const [level, setLevel] = useState(() => gridLevelAt(grid, city.zoom));
   const [tileCells, setTileCells] = useState<ReadonlySet<string>>(() => new Set());
 
+  const { t } = useI18n();
   const cityData = useMapStore((state) => state.cityData);
   const layers = useMapStore((state) => state.layers);
   const treesInRange = useMapStore((state) => state.treesInRange);
@@ -209,7 +223,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     map.on("moveend", collectCells);
     map.on("error", ({ error }) => {
       console.error(error);
-      setError("Part of the map could not be loaded.");
+      setError("map");
     });
 
     return () => {
@@ -218,6 +232,10 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
       map.remove();
     };
   }, [first, grid]);
+
+  useEffect(() => {
+    if (mapRef.current) labelControls(mapRef.current, t);
+  }, [t]);
 
   useEffect(() => {
     mapRef.current?.setPadding(clearance);

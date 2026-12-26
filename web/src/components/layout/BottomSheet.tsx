@@ -6,6 +6,7 @@ import { Drawer } from "vaul";
 import { KpiBar } from "@/components/layout/KpiBar";
 import { DATA_PANELS, LAYERS_PANEL, PanelContent, type PanelId } from "@/components/layout/panels";
 import { HALF, HEADER_HEIGHT, type SheetLevel } from "@/components/layout/sheetLevels";
+import { useI18n } from "@/i18n/useI18n";
 import { useScope } from "@/workers/useScope";
 
 const PANELS = [LAYERS_PANEL, ...DATA_PANELS];
@@ -16,6 +17,7 @@ const levelFor = (panel: PanelId): SheetLevel => (panel === "priorities" || pane
 
 /** Phones and tablets: a draggable sheet under a tab bar, so that every control is in reach of a thumb. */
 export default function BottomSheet({ level, onLevelChange }: { level: SheetLevel; onLevelChange: (level: SheetLevel) => void }) {
+  const { t } = useI18n();
   const scope = useScope();
   const [panel, setPanel] = useState<PanelId>("heat");
   const [nav, setNav] = useState<HTMLElement | null>(null);
@@ -53,7 +55,7 @@ export default function BottomSheet({ level, onLevelChange }: { level: SheetLeve
                 data-level={level}
                 className="fixed inset-x-0 bottom-0 z-20 mx-auto flex h-full max-w-2xl flex-col rounded-t-2xl border-x border-t border-edge bg-panel shadow-[0_-12px_32px_-8px_rgb(0_0_0/0.6)] outline-none"
               >
-                <Drawer.Title className="sr-only">Analytics</Drawer.Title>
+                <Drawer.Title className="sr-only">{t.analytics}</Drawer.Title>
                 <div className="relative shrink-0 border-b border-line px-5 pt-5" style={{ height: HEADER_HEIGHT }}>
                   <span aria-hidden className="absolute inset-x-0 top-2 mx-auto h-1 w-10 rounded-full bg-control" />
                   <KpiBar view={scope.view} />
@@ -72,10 +74,10 @@ export default function BottomSheet({ level, onLevelChange }: { level: SheetLeve
       )}
       <nav
         ref={setNav}
-        aria-label="Panels"
+        aria-label={t.panelsLabel}
         className="fixed inset-x-0 bottom-0 z-30 grid h-(--nav-height) grid-cols-5 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
       >
-        {PANELS.map(({ id, label, Icon }) => (
+        {PANELS.map(({ id, Icon }) => (
           <button
             key={id}
             type="button"
@@ -86,7 +88,7 @@ export default function BottomSheet({ level, onLevelChange }: { level: SheetLeve
             <span className={`rounded-full px-4 py-1 transition-colors duration-150 ${panel === id && level !== "peek" ? "bg-raised" : ""}`}>
               <Icon aria-hidden className="size-5" />
             </span>
-            {label}
+            {t.panels[id]}
           </button>
         ))}
       </nav>

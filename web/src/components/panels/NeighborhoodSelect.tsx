@@ -1,4 +1,5 @@
 import { ChevronDown } from "lucide-react";
+import { useI18n } from "@/i18n/useI18n";
 import { useMapStore } from "@/store/useMapStore";
 
 export function NeighborhoodSelect({
@@ -13,6 +14,7 @@ export function NeighborhoodSelect({
   value: string | null;
   onChange: (id: string | null) => void;
 }) {
+  const { data } = useI18n();
   const neighborhoods = useMapStore((state) => state.cityData?.neighborhoods);
   return (
     <span className="relative min-w-0 flex-1">
@@ -26,7 +28,7 @@ export function NeighborhoodSelect({
         <option value="">{emptyLabel}</option>
         {neighborhoods?.map(({ id, name }) => (
           <option key={id} value={id}>
-            {name}
+            {data(name)}
           </option>
         ))}
       </select>

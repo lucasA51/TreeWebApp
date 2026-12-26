@@ -7,6 +7,7 @@ import { type SheetLevel, sheetCover } from "@/components/layout/sheetLevels";
 import { LayerSwitcher, LegendCard } from "@/components/map/LayerPanel";
 import { LayerPills } from "@/components/map/LayerPills";
 import { HEX_LAYERS } from "@/components/map/layers";
+import { useI18n, useLocaleStore } from "@/i18n/useI18n";
 import { loadCityData, loadCityIndex, loadClimate } from "@/lib/data";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { registerServiceWorker } from "@/service-worker/register";
@@ -30,7 +31,7 @@ function useCityLoader() {
     const fail = (error: unknown) => {
       if (controller.signal.aborted) return;
       console.error(error);
-      setError("The city data could not be loaded. Check your connection and reload.");
+      setError("city");
     };
     const loadCity = async (cityId: string) => {
       const cityData = await loadCityData(cityId, controller.signal);
@@ -47,12 +48,23 @@ function useCityLoader() {
   }, [activeCityId, setCityIndex, setCityData, setClimate, setError]);
 }
 
+/** Shows the page once it is in the reader's language. */
+function useReveal() {
+  const ready = useLocaleStore((state) => state.ready);
+  useEffect(() => {
+    if (ready) document.documentElement.removeAttribute("data-locale-pending");
+  }, [ready]);
+}
+
 export function Dashboard() {
+  useReveal();
   useCityLoader();
   useEffect(registerServiceWorker, []);
   const city = useMapStore(selectActiveCity);
   const grid = useMapStore((state) => state.cityIndex?.grid);
-  const error = useMapStore((state) => state.error);
+  const { t } = useI18n();
+  const languageFailed = useLocaleStore((state) => state.failed);
+  const error = useMapStore((state) => state.error) ?? (languageFailed ? "language" : null);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [sheet, setSheet] = useState<SheetLevel>("peek");
   const isSample = useMapStore(({ cityData, layers }) =>
@@ -79,18 +91,18 @@ export function Dashboard() {
             {isSample && (
               <p className="glass flex items-center gap-1.5 rounded-lg !border-warn/50 px-2.5 py-1.5 text-xs text-warn max-lg:mx-3">
                 <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
-                Sample data, not real measurements
+                {t.sampleWarning}
               </p>
             )}
             {error && (
               <div role="alert" className="glass flex items-center gap-2 rounded-lg !border-danger/60 py-1 pl-3 pr-1 text-xs text-danger max-lg:mx-3">
-                {error}
+                {t.errors[error]}
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
                   className="h-11 shrink-0 rounded-md px-3 font-medium text-ink hover:bg-raised lg:h-8"
                 >
-                  Reload
+                  {t.reload}
                 </button>
               </div>
             )}

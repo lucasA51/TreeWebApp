@@ -47,9 +47,6 @@ export const COLORS = {
 
 export const CHART_TEXT = { fontFamily: "Inter, system-ui, sans-serif" } as const;
 
-/** An axis label with a sign, and a real minus as in the tables: ECharts writes a hyphen. */
-export const signedTick = (value: number) => (value > 0 ? `+${value}` : String(value).replace("-", "−"));
-
 export const TOOLTIP_STYLE = {
   backgroundColor: COLORS.panel,
   borderColor: COLORS.edge,

@@ -1,6 +1,8 @@
 import { ArrowRight, ArrowUp } from "lucide-react";
 import { BIVARIATE, cssColor, cssGradient, LAND, type Ramp, rampPosition } from "@/components/map/colorScale";
-import { type HexLayer, signed, type TercileBreaks } from "@/components/map/layers";
+import type { HexLayer, TercileBreaks } from "@/components/map/layers";
+import type { I18n } from "@/i18n/createI18n";
+import { useI18n } from "@/i18n/useI18n";
 import { type MapState, selectHoveredCell, useMapStore } from "@/store/useMapStore";
 import type { Provenance } from "@/types/spatial";
 
@@ -11,6 +13,7 @@ interface LegendProps {
 
 /** What the colors of a layer mean, with a mark on the color of the hovered or tapped hexagon. */
 export function LayerLegend({ layer, withHistogram = false }: { layer: HexLayer; withHistogram?: boolean }) {
+  const { t, integer } = useI18n();
   const { opacity } = useMapStore((state) => state.layers[layer.id]);
   if (layer.legend === "bivariate") return <BivariateLegend layer={layer} opacity={opacity} />;
   return (
@@ -18,7 +21,7 @@ export function LayerLegend({ layer, withHistogram = false }: { layer: HexLayer;
       {withHistogram && <Histogram layer={layer} opacity={opacity} />}
       <RampLegend layer={layer} opacity={opacity} ramp={layer.legend} />
       {withHistogram && layer.leftOut !== undefined && (
-        <p className="mt-1 text-2xs text-muted">The bars leave out the many hexagons at {layer.leftOut}.</p>
+        <p className="mt-1 text-2xs text-muted">{t.legend.leftOut(integer(layer.leftOut))}</p>
       )}
     </div>
   );
@@ -55,7 +58,8 @@ function Histogram({ layer, opacity }: LegendProps) {
 }
 
 function RampLegend({ layer, ramp, opacity }: LegendProps & { ramp: Ramp }) {
-  const [start, middle, end] = ramp.ticks;
+  const { t } = useI18n();
+  const [start, middle, end] = ramp.ticks ?? [t.legend.heatLow, t.cityMean, t.legend.heatHigh];
   const hovered = useMapStore((state) => selectHoveredCell(state)?.[layer.metrics[0]!] ?? null);
   return (
     <>
@@ -80,14 +84,15 @@ function RampLegend({ layer, ramp, opacity }: LegendProps & { ramp: Ramp }) {
 
 /** The classes worth a name, as 3 x heat third + canopy third. */
 const CORNERS = [
-  { cls: 6, label: "Hot, bare" },
-  { cls: 2, label: "Cool, leafy" },
-  { cls: 8, label: "Hot, leafy" },
+  { cls: 6, name: "hotBare" },
+  { cls: 2, name: "coolLeafy" },
+  { cls: 8, name: "hotLeafy" },
 ] as const;
 
 const NO_BREAKS: TercileBreaks = {};
 
 function BivariateLegend({ layer, opacity }: LegendProps) {
+  const { t, fixed, signed } = useI18n();
   // While a city loads, the matrix stands at its full size without the limits.
   const breaks = useMapStore((state) => state.cityData?.metrics.tercile_breaks ?? NO_BREAKS);
   const { canopy_cover_pct: canopy, uhi_anomaly_delta_t: heat } = breaks;
@@ -117,24 +122,24 @@ function BivariateLegend({ layer, opacity }: LegendProps) {
           ))}
         </div>
         <div className="col-start-2 grid grid-cols-[repeat(3,2rem)] gap-px *:translate-x-1/2 *:justify-self-end">
-          <span>{canopy && `${canopy[0].toFixed(0)}%`}</span>
-          <span>{canopy && `${canopy[1].toFixed(0)}%`}</span>
+          <span>{canopy && `${fixed(canopy[0], 0)}%`}</span>
+          <span>{canopy && `${fixed(canopy[1], 0)}%`}</span>
         </div>
       </div>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1">
           <ArrowUp aria-hidden className="size-3 shrink-0" />
-          <span className="sr-only">Up:</span> hotter ground
+          <span className="sr-only">{t.legend.up}</span> {t.legend.hotter}
         </p>
         <p className="flex items-center gap-1">
           <ArrowRight aria-hidden className="size-3 shrink-0" />
-          <span className="sr-only">Right:</span> more canopy
+          <span className="sr-only">{t.legend.right}</span> {t.legend.leafier}
         </p>
-        <ul title="Share of the hexagons that the statistics cover" className="mt-1.5 space-y-0.5 text-soft">
-          {CORNERS.map(({ cls, label }) => (
+        <ul title={t.legend.shares} className="mt-1.5 space-y-0.5 text-soft">
+          {CORNERS.map(({ cls, name }) => (
             <li key={cls} className="flex items-center gap-1.5">
               <Swatch background={cssColor(BIVARIATE[cls]!)} opacity={opacity} className="size-2 shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{label}</span>
+              <span className="min-w-0 flex-1 leading-3.5">{t.legend[name]}</span>
               {counts && total > 0 && <span className="tabular-nums text-ink">{Math.round((100 * counts[cls]!) / total)}%</span>}
             </li>
           ))}
@@ -158,26 +163,28 @@ function bySource(provenance: Sources): Provenance[] {
 }
 
 /** When the data was captured, to the month, and how fine it is. */
-const details = ({ capture_date, spatial_resolution }: Provenance) =>
-  [capture_date?.replace(/(\d{4}-\d{2})-\d{2}/g, "$1"), spatial_resolution].filter((text) => text != null);
+const details = ({ data, period }: I18n, { capture_date, spatial_resolution }: Provenance) =>
+  [capture_date && period(capture_date.replace(/(\d{4}-\d{2})-\d{2}/g, "$1")), spatial_resolution && data(spatial_resolution)].filter((text) => text != null);
 
 function SourceName({ source: { source, url }, className }: { source: Provenance; className: string }) {
-  if (!url) return <span className={className}>{source}</span>;
+  const { data } = useI18n();
+  if (!url) return <span className={className}>{data(source)}</span>;
   return (
     <a href={url} target="_blank" rel="noreferrer" className={`${className} underline decoration-edge underline-offset-2`}>
-      {source}
+      {data(source)}
     </a>
   );
 }
 
 /** The sources in brief, for the legend. The notes are in the methodology. */
 export function SourceLines({ provenance }: { provenance: Sources }) {
+  const i18n = useI18n();
   return (
     <ul className="space-y-1 text-2xs text-muted">
       {bySource(provenance).map((entry) => (
-        <li key={entry.source} title={entry.source}>
+        <li key={entry.source} title={i18n.data(entry.source)}>
           <SourceName source={entry} className="block truncate text-soft" />
-          {details(entry).join(" · ")}
+          {details(i18n, entry).join(" · ")}
         </li>
       ))}
     </ul>
@@ -186,19 +193,20 @@ export function SourceLines({ provenance }: { provenance: Sources }) {
 
 /** The sources with their notes. */
 export function ProvenanceBadges({ provenance }: { provenance: Sources }) {
+  const i18n = useI18n();
   return (
     <ul className="space-y-3 text-xs text-muted">
       {bySource(provenance).map((entry) => (
         <li key={entry.source}>
           <SourceName source={entry} className="text-ink" />
           <p className="mt-1 flex flex-wrap gap-1">
-            {details(entry).map((text) => (
+            {details(i18n, entry).map((text) => (
               <span key={text} className="rounded bg-raised px-1.5 py-0.5 text-2xs text-soft">
                 {text}
               </span>
             ))}
           </p>
-          {entry.note && <p className="mt-1">{entry.note}</p>}
+          {entry.note && <p className="mt-1">{i18n.data(entry.note)}</p>}
         </li>
       ))}
     </ul>

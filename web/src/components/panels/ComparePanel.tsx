@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { cssColor, type Ramp, RAMPS, rampColor } from "@/components/map/colorScale";
-import { METRIC_TEXT } from "@/components/map/layers";
 import { NeighborhoodSelect } from "@/components/panels/NeighborhoodSelect";
+import type { I18n } from "@/i18n/createI18n";
+import { useI18n } from "@/i18n/useI18n";
 import { useMapStore } from "@/store/useMapStore";
 import type { NeighborhoodSummary } from "@/types/spatial";
 
@@ -31,18 +32,20 @@ interface Row {
   ramp?: Ramp;
 }
 
-const percent = (value: number) => `${value.toFixed(0)}%`;
-const count = (value: number) => value.toLocaleString("en");
-
-const rows = (target: number): Row[] => [
-  { key: "canopy_cover_pct", label: "Canopy cover", format: percent, range: [0, 100], ramp: RAMPS.canopy },
-  { key: "uhi_anomaly_delta_t", label: "Ground temperature vs. city mean", format: METRIC_TEXT.uhi_anomaly_delta_t!.format, range: [-6, 6], ramp: RAMPS.heat },
-  { key: "street_arborization_pct", label: "Block faces with trees", format: percent, range: [0, 100], ramp: RAMPS.arborization },
-  { key: "arborization_gap_pct", label: `Points short of ${target}% with trees`, format: (v) => v.toFixed(0), range: [0, target] },
-  { key: "priority_planting_score", label: "Planting priority", format: (v) => v.toFixed(0), range: [0, 100], ramp: RAMPS.priority },
-  { key: "population", label: "Residents", format: count },
-  { key: "cell_count", label: "Hexagons", format: count },
-];
+const rows = ({ t: { compare: t }, integer, fixed, metric }: I18n, target: number): Row[] => {
+  const percent = (value: number) => `${fixed(value, 0)}%`;
+  const score = (value: number) => fixed(value, 0);
+  const heat = (value: number) => metric("uhi_anomaly_delta_t", value);
+  return [
+    { key: "canopy_cover_pct", label: t.rows.canopy_cover_pct, format: percent, range: [0, 100], ramp: RAMPS.canopy },
+    { key: "uhi_anomaly_delta_t", label: t.rows.uhi_anomaly_delta_t, format: heat, range: [-6, 6], ramp: RAMPS.heat },
+    { key: "street_arborization_pct", label: t.rows.street_arborization_pct, format: percent, range: [0, 100], ramp: RAMPS.arborization },
+    { key: "arborization_gap_pct", label: t.gap(integer(target)), format: score, range: [0, target] },
+    { key: "priority_planting_score", label: t.rows.priority_planting_score, format: score, range: [0, 100], ramp: RAMPS.priority },
+    { key: "population", label: t.rows.population, format: integer },
+    { key: "cell_count", label: t.rows.cell_count, format: integer },
+  ];
+};
 
 /** A bar that starts at zero, wherever zero falls in the range, in the color its value has on the map. */
 function Bar({ value, range: [low, high], ramp }: { value: number; range: readonly [number, number]; ramp?: Ramp }) {
@@ -59,15 +62,15 @@ function Bar({ value, range: [low, high], ramp }: { value: number; range: readon
   );
 }
 
-function verdict([a, b]: readonly [NeighborhoodSummary, NeighborhoodSummary]): string | null {
+function verdict({ t: { compare: t }, integer, fixed, data }: I18n, a: NeighborhoodSummary, b: NeighborhoodSummary): string | null {
   if (a.uhi_anomaly_delta_t === null || b.uhi_anomaly_delta_t === null || a.canopy_cover_pct === null || b.canopy_cover_pct === null) return null;
   const heat = a.uhi_anomaly_delta_t - b.uhi_anomaly_delta_t;
   const canopy = a.canopy_cover_pct - b.canopy_cover_pct;
-  const heatText = Math.abs(heat) < 0.05 ? "as hot as" : `${Math.abs(heat).toFixed(1)}\u00a0°C ${heat > 0 ? "hotter" : "cooler"} than`;
   const points = Math.round(Math.abs(canopy));
-  const canopyText =
-    points === 0 ? "about the same canopy cover" : `${points} ${points === 1 ? "point" : "points"} ${canopy > 0 ? "more" : "less"} canopy cover`;
-  return `The ground in ${a.name} is ${heatText} in ${b.name}, with ${canopyText}.`;
+  const canopyText = points === 0 ? t.sameCanopy : (canopy > 0 ? t.moreCanopy : t.lessCanopy)(points, integer(points));
+  const [nameA, nameB] = [data(a.name), data(b.name)];
+  if (Math.abs(heat) < 0.05) return t.asHot(nameA, nameB, canopyText);
+  return (heat > 0 ? t.hotter : t.cooler)(nameA, nameB, fixed(Math.abs(heat), 1), canopyText);
 }
 
 const MIN_RESIDENTS = 2000; // the extremes are otherwise places of a few hexagons where hardly anyone lives
@@ -78,22 +81,21 @@ function suggestPairs(neighborhoods: readonly NeighborhoodSummary[]) {
   const ranked = (key: NumberKey) => settled.filter((place) => place[key] !== null).sort((a, b) => b[key]! - a[key]!);
   const heat = ranked("uhi_anomaly_delta_t");
   return [
-    { label: "Highest priority and most canopy", a: ranked("priority_planting_score")[0], b: ranked("canopy_cover_pct")[0] },
-    { label: "Hottest and coolest ground", a: heat[0], b: heat.at(-1) },
-  ].flatMap(({ label, a, b }) => (a && b && a !== b ? [{ label, a, b }] : []));
+    { name: "priorityAndCanopy" as const, a: ranked("priority_planting_score")[0], b: ranked("canopy_cover_pct")[0] },
+    { name: "hottestAndCoolest" as const, a: heat[0], b: heat.at(-1) },
+  ].flatMap(({ name, a, b }) => (a && b && a !== b ? [{ name, a, b }] : []));
 }
 
 function Suggestions({ neighborhoods }: { neighborhoods: readonly NeighborhoodSummary[] }) {
+  const { t: { compare: t }, data } = useI18n();
   const setPin = useMapStore((state) => state.setPin);
   const pairs = useMemo(() => suggestPairs(neighborhoods), [neighborhoods]);
   return (
     <div className="rounded-xl border border-dashed border-edge p-4">
-      <p className="text-ui text-soft">
-        Choose two above or pin them from the priority list{pairs.length > 0 ? ", or start with one of these:" : "."}
-      </p>
+      <p className="text-ui text-soft">{pairs.length > 0 ? t.suggest : t.suggestNone}</p>
       <ul className="mt-3 space-y-1.5 empty:hidden">
-        {pairs.map(({ label, a, b }) => (
-          <li key={label}>
+        {pairs.map(({ name, a, b }) => (
+          <li key={name}>
             <button
               type="button"
               onClick={() => {
@@ -102,8 +104,8 @@ function Suggestions({ neighborhoods }: { neighborhoods: readonly NeighborhoodSu
               }}
               className="w-full rounded-lg bg-raised px-3 py-2.5 text-left hover:bg-edge"
             >
-              <span className="block text-ui font-medium text-ink">{label}</span>
-              <span className="block truncate text-xs text-muted">{`${a.name} and ${b.name}`}</span>
+              <span className="block text-ui font-medium text-ink">{t[name]}</span>
+              <span className="block truncate text-xs text-muted">{t.pair(data(a.name), data(b.name))}</span>
             </button>
           </li>
         ))}
@@ -113,20 +115,22 @@ function Suggestions({ neighborhoods }: { neighborhoods: readonly NeighborhoodSu
 }
 
 export function ComparePanel() {
+  const i18n = useI18n();
+  const { compare: t, noData } = i18n.t;
   const pins = useMapStore((state) => state.pins);
   const cityData = useMapStore((state) => state.cityData);
   const setPin = useMapStore((state) => state.setPin);
   const [a, b] = pins.map((id) => cityData?.neighborhoods.find((neighborhood) => neighborhood.id === id));
-  const summary = a && b && verdict([a, b]);
+  const summary = a && b && verdict(i18n, a, b);
 
   return (
-    <section aria-label="Compare neighborhoods" className="space-y-4 px-5 py-4">
+    <section aria-label={t.label} className="space-y-4 px-5 py-4">
       <div className="space-y-2">
-        <h2 className="text-xs font-medium text-muted">Compare two neighborhoods</h2>
+        <h2 className="text-xs font-medium text-muted">{t.title}</h2>
         {SLOTS.map(({ slot, letter }) => (
           <div key={slot} className="flex items-center gap-2">
             <Badge letter={letter} />
-            <NeighborhoodSelect label={`Neighborhood ${letter}`} emptyLabel="Choose a neighborhood" value={pins[slot]} onChange={(id) => setPin(slot, id)} />
+            <NeighborhoodSelect label={t.neighborhood(letter)} emptyLabel={t.choose} value={pins[slot]} onChange={(id) => setPin(slot, id)} />
           </div>
         ))}
       </div>
@@ -136,18 +140,21 @@ export function ComparePanel() {
           <thead className="text-left text-xs text-muted">
             <tr>
               <td className="w-2/5" />
-              {SLOTS.map(({ slot, letter }) => (
-                <th key={slot} scope="col" className="pb-2 pl-3 font-medium text-soft">
-                  <span className="flex items-center gap-1.5">
-                    <Badge letter={letter} />
-                    <span className="truncate">{[a, b][slot]?.name ?? "–"}</span>
-                  </span>
-                </th>
-              ))}
+              {SLOTS.map(({ slot, letter }) => {
+                const place = [a, b][slot];
+                return (
+                  <th key={slot} scope="col" className="pb-2 pl-3 font-medium text-soft">
+                    <span className="flex items-center gap-1.5">
+                      <Badge letter={letter} />
+                      <span className="truncate">{place ? i18n.data(place.name) : "–"}</span>
+                    </span>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
-            {rows(cityData.arborizationTarget).map(({ key, label, format, range, ramp }) => (
+            {rows(i18n, cityData.arborizationTarget).map(({ key, label, format, range, ramp }) => (
               <tr key={key} className="border-t border-line">
                 <th scope="row" className="py-2 pr-1 text-left text-xs font-normal text-muted">
                   {label}
@@ -156,7 +163,7 @@ export function ComparePanel() {
                   const value = neighborhood?.[key] ?? null;
                   return (
                     <td key={slot} className="py-2 pl-3 align-top font-semibold tabular-nums text-ink">
-                      {value !== null ? format(value) : neighborhood ? <span className="font-normal text-muted">No data</span> : "–"}
+                      {value !== null ? format(value) : neighborhood ? <span className="font-normal text-muted">{noData}</span> : "–"}
                       {value !== null && range && <Bar value={value} range={range} ramp={ramp} />}
                     </td>
                   );
@@ -168,9 +175,7 @@ export function ComparePanel() {
       ) : (
         <Suggestions neighborhoods={cityData?.neighborhoods ?? []} />
       )}
-      <p className="text-xs text-muted">
-        Neighborhood limits are approximate: each hexagon belongs to the nearest named place, unless the census names one.
-      </p>
+      <p className="text-xs text-muted">{t.limits}</p>
     </section>
   );
 }

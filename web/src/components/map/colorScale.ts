@@ -4,8 +4,8 @@ export interface Ramp {
   stops: readonly Rgb[];
   /** Position of a value along the ramp, from 0 to 1. Results outside that range are clamped. */
   position: (value: number) => number;
-  /** Legend labels for the start, middle and end of the ramp. */
-  ticks: readonly [string, string, string];
+  /** Legend labels for the start, middle and end of the ramp. Null where they are words, which depend on the language. */
+  ticks: readonly [string, string, string] | null;
 }
 
 /** The basemap's land. It shows through the hexagons, so the legends are painted over it too. */
@@ -30,7 +30,7 @@ const linear = (min: number, max: number) => (value: number) => (value - min) / 
 export const RAMPS = {
   arborization: { stops: VIRIDIS, position: linear(0, 100), ticks: ["0%", "50%", "100%"] },
   canopy: { stops: GREENS, position: linear(0, 100), ticks: ["0%", "50%", "100%"] },
-  heat: { stops: BLUE_ORANGE, position: linear(-6, 6), ticks: ["−6 °C or less", "City mean", "+6 °C or more"] },
+  heat: { stops: BLUE_ORANGE, position: linear(-6, 6), ticks: null },
   // Scores are a product of three factors, so most are low. The square root spreads them out.
   priority: { stops: INFERNO, position: (value) => Math.sqrt(Math.max(value, 0) / 100), ticks: ["0", "25", "100"] },
 } satisfies Record<string, Ramp>;

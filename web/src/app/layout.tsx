@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { sans, serif } from "./fonts";
 import "./globals.css";
+import { DEFAULT_LOCALE, LOCALE_SCRIPT } from "@/i18n/config";
 
 export const metadata: Metadata = {
   title: "Arbor Dashboard",
@@ -14,8 +15,10 @@ export const viewport: Viewport = { themeColor: "#0c1014", colorScheme: "dark", 
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable}`}>
+    // The script below sets the language before React hydrates.
+    <html lang={DEFAULT_LOCALE} suppressHydrationWarning className={`${sans.variable} ${serif.variable}`}>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: LOCALE_SCRIPT }} />
         {/* The page is already dark. Dark Reader would recolor the map legends and edit inline styles before React hydrates. */}
         <meta name="darkreader-lock" />
       </head>

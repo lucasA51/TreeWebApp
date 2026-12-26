@@ -2,20 +2,22 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { AXIS_STYLE, CHART_TEXT, type ChartOption, COLORS, TOOLTIP_STYLE, tooltipContent, useChart } from "@/components/charts/echarts";
+import type { I18n } from "@/i18n/createI18n";
+import type { Messages } from "@/i18n/locales/en";
+import { useI18n } from "@/i18n/useI18n";
 import type { ClimateSeries, ClimateValues } from "@/types/spatial";
 
-const monthName = (month: number, width: "short" | "long") =>
-  new Date(Date.UTC(2000, month - 1)).toLocaleString("en", { month: width, timeZone: "UTC" });
-
-const COLUMNS: readonly { key: keyof ClimateValues; label: string; unit: string; digits: number }[] = [
-  { key: "heat_index_max_c", label: "Feels like, daily high", unit: "\u00a0°C", digits: 1 },
-  { key: "temperature_max_c", label: "Air, daily high", unit: "\u00a0°C", digits: 1 },
-  { key: "humidity_pct", label: "Humidity", unit: "%", digits: 0 },
-  { key: "wind_speed_ms", label: "Wind", unit: " m/s", digits: 1 },
-  { key: "rainfall_mm", label: "Rainfall", unit: " mm", digits: 0 },
+const COLUMNS: readonly { key: keyof Messages["climate"]["columns"]; unit: string; digits: number }[] = [
+  { key: "heat_index_max_c", unit: "\u00a0°C", digits: 1 },
+  { key: "temperature_max_c", unit: "\u00a0°C", digits: 1 },
+  { key: "humidity_pct", unit: "%", digits: 0 },
+  { key: "wind_speed_ms", unit: " m/s", digits: 1 },
+  { key: "rainfall_mm", unit: " mm", digits: 0 },
 ];
 
-function buildOption({ climatology, monthly }: ClimateSeries): ChartOption {
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+function buildOption({ t: { climate: t, range }, fixed, month: monthName }: I18n, { climatology, monthly }: ClimateSeries): ChartOption {
   const months = climatology.map(({ month }) => monthName(month, "short"));
   const monthAxis = { ...AXIS_STYLE, type: "category" as const, data: months, splitLine: { show: false } };
   const valueAxis = {
@@ -59,14 +61,14 @@ function buildOption({ climatology, monthly }: ClimateSeries): ChartOption {
       {
         ...monthAxis,
         gridIndex: 1,
-        axisLabel: { ...AXIS_STYLE.axisLabel, interval: 0, formatter: (name: string) => name[0]! },
+        axisLabel: { ...AXIS_STYLE.axisLabel, interval: 0, formatter: (name: string) => name[0]!.toUpperCase() },
         // One color per month: a tint behind the rainy ones.
         splitArea: { show: true, interval: 0, areaStyle: { color: climatology.map(({ is_rainy }) => (is_rainy ? COLORS.rainySeason : "transparent")) } },
       },
     ],
     yAxis: [
-      { ...valueAxis, gridIndex: 0, scale: true, name: "Daily high in the shade (°C)" },
-      { ...valueAxis, gridIndex: 1, name: "Rainfall (mm a month)" },
+      { ...valueAxis, gridIndex: 0, scale: true, name: t.temperatureAxis },
+      { ...valueAxis, gridIndex: 1, name: t.rainfallAxis },
     ],
     axisPointer: { link: [{ xAxisIndex: "all" }] },
     tooltip: {
@@ -76,20 +78,21 @@ function buildOption({ climatology, monthly }: ClimateSeries): ChartOption {
       formatter: (params) => {
         const { dataIndex } = Array.isArray(params) ? params[0]! : params;
         const { month, is_rainy } = climatology[dataIndex]!;
-        const years = monthly.filter((entry) => Number(entry.month.slice(5)) === month);
-        const rows = COLUMNS.map(({ key, label, unit, digits }) => {
-          const all = years.map((entry) => entry[key]);
-          const range = `${Math.min(...all).toFixed(digits)} to ${Math.max(...all).toFixed(digits)}`;
-          return [label, `${climatology[dataIndex]![key].toFixed(digits)}${unit} (${range})`] as const;
+        const sameMonth = monthly.filter((entry) => Number(entry.month.slice(5)) === month);
+        const rows = COLUMNS.map(({ key, unit, digits }) => {
+          const all = sameMonth.map((entry) => entry[key]);
+          const years = range(fixed(Math.min(...all), digits), fixed(Math.max(...all), digits));
+          return [t.columns[key], `${fixed(climatology[dataIndex]![key], digits)}${unit} (${years})`] as const;
         });
-        return tooltipContent(`${monthName(month, "long")}, ${is_rainy ? "rainy" : "dry"} season`, rows);
+        const name = capitalized(monthName(month, "long"));
+        return tooltipContent(is_rainy ? t.rainyMonth(name) : t.dryMonth(name), rows);
       },
     },
     series: [
       bandEdge("air-edge", climatology.map(({ temperature_max_c }) => temperature_max_c)),
       bandEdge("humidity-band", climatology.map((values) => values.heat_index_max_c - values.temperature_max_c), COLORS.band),
-      line("feels-like", "heat_index_max_c", "Feels like", COLORS.warm, -4),
-      line("air", "temperature_max_c", "Air", COLORS.soft, 4),
+      line("feels-like", "heat_index_max_c", t.feelsLike, COLORS.warm, -4),
+      line("air", "temperature_max_c", t.air, COLORS.soft, 4),
       {
         id: "rain",
         type: "bar",
@@ -104,61 +107,58 @@ function buildOption({ climatology, monthly }: ClimateSeries): ChartOption {
 }
 
 /** The average daily high over the rainy or the dry months, in the air and as it feels. */
-function seasonHighs({ climatology }: ClimateSeries, rainy: boolean) {
+function seasonHighs({ t: { climate: t }, fixed }: I18n, { climatology }: ClimateSeries, rainy: boolean) {
   const months = climatology.filter(({ is_rainy }) => is_rainy === rainy);
-  const mean = (key: keyof ClimateValues) => (months.reduce((sum, month) => sum + month[key], 0) / months.length).toFixed(1);
+  // Rounded before the difference is taken, so that the three numbers agree.
+  const mean = (key: keyof ClimateValues) => Number((months.reduce((sum, month) => sum + month[key], 0) / months.length).toFixed(1));
   const [air, feels] = [mean("temperature_max_c"), mean("heat_index_max_c")];
-  // From the rounded values, so that the three numbers agree.
-  const change = Number(feels) - Number(air);
-  return { air, feels, effect: `${Math.abs(change).toFixed(1)}\u00a0°C ${change < 0 ? "cooler" : "hotter"}` };
+  const effect = (feels < air ? t.cooler : t.warmer)(fixed(Math.abs(feels - air), 1));
+  return { air: fixed(air, 1), feels: fixed(feels, 1), effect };
 }
 
 export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
+  const i18n = useI18n();
+  const t = i18n.t.climate;
   const elementRef = useRef<HTMLDivElement>(null);
   const chart = useChart(elementRef);
-  const option = useMemo(() => buildOption(climate), [climate]);
+  const option = useMemo(() => buildOption(i18n, climate), [i18n, climate]);
   useEffect(() => chart?.setOption(option), [chart, option]);
 
   const { source, url, capture_date, spatial_resolution, note } = climate.provenance;
-  const dry = seasonHighs(climate, false);
-  const rainy = seasonHighs(climate, true);
+  const dry = seasonHighs(i18n, climate, false);
+  const rainy = seasonHighs(i18n, climate, true);
 
   return (
-    <section aria-label="Seasonal climate" className="space-y-4 px-5 py-4">
+    <section aria-label={t.label} className="space-y-4 px-5 py-4">
       <div>
-        <h2 className="text-xs font-medium text-muted">Climate through the year</h2>
-        <p className="mt-1 text-pretty font-serif text-finding text-ink">
-          Humidity makes afternoons feel {dry.effect} in the dry season and {rainy.effect} in the rainy one.
-        </p>
-        <p className="mt-1 text-pretty text-xs text-muted">
-          Dry-season highs average {dry.air}&nbsp;°C and feel like {dry.feels}&nbsp;°C. Rainy-season highs average {rainy.air}&nbsp;°C and feel like{" "}
-          {rainy.feels}&nbsp;°C.
-        </p>
+        <h2 className="text-xs font-medium text-muted">{t.title}</h2>
+        <p className="mt-1 text-pretty font-serif text-finding text-ink">{t.finding(dry.effect, rainy.effect)}</p>
+        <p className="mt-1 text-pretty text-xs text-muted">{t.highs(dry.air, dry.feels, rainy.air, rainy.feels)}</p>
       </div>
       <div>
-        <div ref={elementRef} role="img" aria-label="Monthly daily high, feels-like high and rainfall. The table below has the values." className="h-68 w-full" />
+        <div ref={elementRef} role="img" aria-label={t.chartLabel} className="h-68 w-full" />
         <p className="flex items-center gap-1.5 text-xs text-muted">
-          <span aria-hidden className="size-2.5 rounded-sm bg-rain/35" />
-          Rainy season: months with more than a twelfth of the year&apos;s rain
+          <span aria-hidden className="size-2.5 shrink-0 rounded-sm bg-rain/35" />
+          {t.rainyKey}
         </p>
       </div>
       <details className="text-xs text-muted">
-        <summary className="cursor-pointer py-1 text-ink">Show as a table</summary>
+        <summary className="cursor-pointer py-1 text-ink">{t.showTable}</summary>
         <table className="mt-1 w-full text-right tabular-nums">
           <thead className="align-bottom">
             <tr>
-              <th scope="col" className="text-left font-medium">Month</th>
-              {COLUMNS.map(({ key, label, unit }) => (
-                <th key={key} scope="col" className="pl-2 font-medium">{`${label} (${unit.trim()})`}</th>
+              <th scope="col" className="text-left font-medium">{t.month}</th>
+              {COLUMNS.map(({ key, unit }) => (
+                <th key={key} scope="col" className="pl-2 font-medium">{`${t.columns[key]} (${unit.trim()})`}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {climate.climatology.map((values) => (
               <tr key={values.month} className="border-t border-line text-ink">
-                <th scope="row" className="py-1 text-left font-normal">{monthName(values.month, "short")}</th>
+                <th scope="row" className="py-1 text-left font-normal">{i18n.month(values.month, "short")}</th>
                 {COLUMNS.map(({ key, digits }) => (
-                  <td key={key}>{values[key].toFixed(digits)}</td>
+                  <td key={key}>{i18n.fixed(values[key], digits)}</td>
                 ))}
               </tr>
             ))}
@@ -167,9 +167,9 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
       </details>
       <p className="border-t border-line pt-4 text-xs text-muted">
         <a href={url ?? undefined} target="_blank" rel="noreferrer" className="text-ink underline decoration-edge underline-offset-2">
-          {source}
+          {i18n.data(source)}
         </a>
-        , {capture_date}. {spatial_resolution}. {note}
+        , {[capture_date && i18n.period(capture_date), spatial_resolution && i18n.data(spatial_resolution), note && i18n.data(note)].filter(Boolean).join(". ")}
       </p>
     </section>
   );
