@@ -112,8 +112,15 @@ function seasonHighs({ t: { climate: t }, fixed }: I18n, { climatology }: Climat
   // Rounded before the difference is taken, so that the three numbers agree.
   const mean = (key: keyof ClimateValues) => Number((months.reduce((sum, month) => sum + month[key], 0) / months.length).toFixed(1));
   const [air, feels] = [mean("temperature_max_c"), mean("heat_index_max_c")];
-  const effect = (feels < air ? t.cooler : t.warmer)(fixed(Math.abs(feels - air), 1));
-  return { air: fixed(air, 1), feels: fixed(feels, 1), effect };
+  const isCooler = feels < air;
+  const degrees = fixed(Math.abs(feels - air), 1);
+  return {
+    air: fixed(air, 1),
+    feels: fixed(feels, 1),
+    isCooler,
+    effect: (isCooler ? t.cooler : t.warmer)(degrees),
+    alsoEffect: (isCooler ? t.alsoCooler : t.alsoWarmer)(degrees),
+  };
 }
 
 export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
@@ -127,12 +134,13 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
   const { source, url, capture_date, spatial_resolution, note } = climate.provenance;
   const dry = seasonHighs(i18n, climate, false);
   const rainy = seasonHighs(i18n, climate, true);
+  const rainyEffect = dry.isCooler === rainy.isCooler ? rainy.alsoEffect : rainy.effect;
 
   return (
     <section aria-label={t.label} className="space-y-4 px-5 py-4">
       <div>
         <h2 className="text-xs font-medium text-muted">{t.title}</h2>
-        <p className="mt-1 text-pretty font-serif text-finding text-ink">{t.finding(dry.effect, rainy.effect)}</p>
+        <p className="mt-1 text-pretty font-serif text-finding text-ink">{t.finding(dry.effect, rainyEffect)}</p>
         <p className="mt-1 text-pretty text-xs text-muted">{t.highs(dry.air, dry.feels, rainy.air, rainy.feels)}</p>
       </div>
       <div>
