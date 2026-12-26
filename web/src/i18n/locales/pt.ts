@@ -101,7 +101,7 @@ export const pt: Messages = {
     noLink: "Cobertura e temperatura da superfície não mostram relação clara aqui.",
     strength: { strong: "forte", moderate: "moderada", weak: "fraca" },
     cooler: (strength, degrees) =>
-      `Relação ${strength}: 10 pontos a mais de cobertura, superfície ${degrees}\u00a0°C mais fresca.`,
+      `Relação ${strength}: 10 pontos a mais de cobertura, superfície ${degrees}\u00a0°C mais fria.`,
     hotter: (strength, degrees) =>
       `Relação ${strength}: 10 pontos a mais de cobertura, superfície ${degrees}\u00a0°C mais quente.`,
     noStats: (minimum) =>
@@ -170,14 +170,14 @@ export const pt: Messages = {
     gap: (target) => `Pontos que faltam para ${target}% com árvores`,
     asHot: (a, b, canopy) => `A superfície em ${a} é tão quente quanto em ${b}, com ${canopy}.`,
     hotter: (a, b, degrees, canopy) => `A superfície em ${a} é ${degrees}\u00a0°C mais quente que em ${b}, com ${canopy}.`,
-    cooler: (a, b, degrees, canopy) => `A superfície em ${a} é ${degrees}\u00a0°C mais fresca que em ${b}, com ${canopy}.`,
+    cooler: (a, b, degrees, canopy) => `A superfície em ${a} é ${degrees}\u00a0°C mais fria que em ${b}, com ${canopy}.`,
     sameCanopy: "quase a mesma cobertura arbórea",
     moreCanopy: (count, points) => `${points} ${count === 1 ? "ponto" : "pontos"} a mais de cobertura arbórea`,
     lessCanopy: (count, points) => `${points} ${count === 1 ? "ponto" : "pontos"} a menos de cobertura arbórea`,
     suggest: "Escolha dois acima ou fixe-os na lista de prioridades. Ou comece com um destes pares:",
     suggestNone: "Escolha dois acima ou fixe-os na lista de prioridades.",
     priorityAndCanopy: "Maior prioridade e maior cobertura",
-    hottestAndCoolest: "Superfície mais quente e mais fresca",
+    hottestAndCoolest: "Superfície mais quente e mais fria",
     pair: (a, b) => `${a} e ${b}`,
     limits:
       "Os limites dos bairros são aproximados: cada hexágono pertence ao lugar com nome mais próximo, a não ser que o censo indique o bairro.",
@@ -188,7 +188,7 @@ export const pt: Messages = {
     title: "O clima ao longo do ano",
     finding: (dry, rainy) => `Com a umidade, as tardes parecem ${dry} na estação seca e ${rainy} na chuvosa.`,
     warmer: (degrees) => `${degrees}\u00a0°C mais quentes`,
-    cooler: (degrees) => `${degrees}\u00a0°C mais frescas`,
+    cooler: (degrees) => `${degrees}\u00a0°C mais frias`,
     highs: (dryAir, dryFeels, rainyAir, rainyFeels) =>
       `Na estação seca, a máxima média é de ${dryAir}\u00a0°C, com sensação de ${dryFeels}\u00a0°C. Na chuvosa, é de ${rainyAir}\u00a0°C, com sensação de ${rainyFeels}\u00a0°C.`,
     chartLabel: "Máxima diária, sensação térmica máxima e chuva, mês a mês. A tabela abaixo traz os valores.",
@@ -236,7 +236,7 @@ export const pt: Messages = {
       body: "A nota é alta onde a superfície é quente, mora muita gente e há pouca cobertura arbórea para proteger as pessoas:",
       formula: "calor acima da média da cidade × habitantes por km² × parcela da área sem cobertura arbórea",
       scale:
-        "O hexágono mais alto de cada tamanho recebe 100, e os outros são calculados em proporção a ele. Hexágonos mais frescos que a média recebem 0.",
+        "O hexágono mais alto de cada tamanho recebe 100, e os outros são calculados em proporção a ele. Hexágonos mais frios que a média recebem 0.",
       example: (place, heat, density, bare) =>
         `O hexágono com a maior nota aqui fica em **${place}**: ${heat} × ${density} habitantes por km² × ${bare}% sem cobertura arbórea.`,
       limits:
@@ -247,7 +247,7 @@ export const pt: Messages = {
       cities:
         "**Entre cidades:** o calor é relativo à média de cada cidade, e a prioridade, ao seu hexágono mais alto. Nenhum dos dois diz qual cidade é mais quente ou precisa mais de árvores. As imagens de satélite também podem ser de meses diferentes.",
       correlation:
-        "**Correlação:** uma relação forte entre cobertura arbórea e superfície mais fresca não prova que as árvores sejam a única causa. Áreas construídas têm menos árvores e também mais asfalto.",
+        "**Correlação:** uma relação forte entre cobertura arbórea e superfície mais fria não prova que as árvores sejam a única causa. Áreas construídas têm menos árvores e também mais asfalto.",
       canopy:
         "**Cobertura arbórea** é qualquer vegetação verde e densa. Pode incluir capim alto e lavouras, e não detecta árvores que perderam as folhas.",
     },
