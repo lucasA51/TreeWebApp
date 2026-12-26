@@ -213,12 +213,12 @@ export function SeasonalClimate({ climate }: { climate: ClimateSeries }) {
           )}
         </div>
         {/* The lines are named beside their axis title, so that the plots keep the full width for the values on the bars. */}
-        <div aria-hidden className="pointer-events-none absolute right-1.5 flex gap-3 text-2xs text-soft" style={{ top: TEMPERATURES_TOP - 29 }}>
+        <div aria-hidden className="pointer-events-none absolute right-1.5 flex gap-2 text-2xs text-soft sm:gap-3" style={{ top: TEMPERATURES_TOP - 29 }}>
           {[
             { name: t.feelsLike, color: COLORS.warm },
             { name: t.air, color: COLORS.soft },
           ].map(({ name, color }) => (
-            <span key={name} className="flex items-center gap-1.5">
+            <span key={name} className="flex items-center gap-1 sm:gap-1.5">
               <span className="h-0.5 w-3 rounded-full" style={{ backgroundColor: color }} />
               {name}
             </span>
