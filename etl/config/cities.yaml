@@ -87,3 +87,46 @@ cities:
       # IBGE, Censo 2022, table 9586: 27,390 of 55,609 block faces have trees.
       # https://sidra.ibge.gov.br/tabela/9586
       street_arborization_mean_pct: 49.3
+
+  - id: rio-de-janeiro
+    name: "Rio de Janeiro, RJ"
+    municipality: "Rio de Janeiro"
+    uf: RJ
+    ibge_code: "3304557"
+    timezone: America/Sao_Paulo
+    epsg: 31983                   # SIRGAS 2000 / UTM 23S
+    center: [-43.35, -22.89]      # on the plain: the climate model cools a point on a hill
+    zoom: 10.3                    # the city is 70 km wide
+    bbox: [-43.80, -23.09, -43.10, -22.74]
+    imagery:
+      # The first dry months. The forest is evergreen, but the city's trees
+      # and grass fade late in winter: in built-up areas, land with NDVI of 0.6 or more falls from
+      # 10% in May to July to 6% in August and September. ESA WorldCover maps 16% of it as trees.
+      period: ["2024-07-01", "2026-11-30"]
+      months: [5, 6, 7]
+    fixture:
+      # IBGE, Censo 2022, table 9586: 83,998 of 171,092 block faces have trees.
+      # https://sidra.ibge.gov.br/tabela/9586
+      street_arborization_mean_pct: 49.1
+
+  - id: cuiaba
+    name: "Cuiabá, MT"
+    municipality: "Cuiabá"
+    uf: MT
+    ibge_code: "5103403"
+    timezone: America/Cuiaba
+    epsg: 31981                   # SIRGAS 2000 / UTM 21S
+    center: [-56.07, -15.60]
+    zoom: 11
+    bbox: [-56.31, -16.54, -55.12, -15.06]
+    imagery:
+      # Only the start of the dry season. The savanna dries out fast: around the city, land with NDVI
+      # of 0.6 or more falls from 64% in May to 1% in September. In built-up areas, May and June agree
+      # better with the trees in ESA WorldCover than June and July do. Outside them grass is still
+      # green, so canopy cover there comes out too high.
+      period: ["2024-07-01", "2026-11-30"]
+      months: [5, 6]
+    fixture:
+      # IBGE, Censo 2022, table 9586: 22,035 of 38,078 block faces have trees.
+      # https://sidra.ibge.gov.br/tabela/9586
+      street_arborization_mean_pct: 57.9
