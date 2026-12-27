@@ -2,13 +2,19 @@
 
 import dynamic from "next/dynamic";
 import { TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAddressBar } from "@/components/layout/useAddressBar";
 import { type SheetLevel, sheetCover } from "@/components/layout/sheetLevels";
 import { LayerSwitcher, LegendCard } from "@/components/map/LayerPanel";
 import { LayerPills } from "@/components/map/LayerPills";
 import { HEX_LAYERS } from "@/components/map/layers";
+import { ShareButton } from "@/components/street/ShareButton";
+import { StreetCard } from "@/components/street/StreetCard";
+import { StreetSearch } from "@/components/street/StreetSearch";
 import { useI18n, useLocaleStore } from "@/i18n/useI18n";
-import { loadCityData, loadCityIndex, loadClimate } from "@/lib/data";
+import { loadCityData, loadCityIndex, loadClimate, loadStreets } from "@/lib/data";
+import { parseLink, type SharedView } from "@/lib/shareLink";
+import { findStreet } from "@/lib/streets";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { registerServiceWorker } from "@/service-worker/register";
 import { selectActiveCity, useMapStore } from "@/store/useMapStore";
@@ -22,7 +28,21 @@ const BottomSheet = dynamic(() => import("@/components/layout/BottomSheet"), { s
 const WIDE_CLEARANCE = { top: 24, right: 24, bottom: 24, left: 304 };
 const NARROW_CLEARANCE = { top: 48, right: 8, bottom: 120, left: 8 };
 
+/** Show the neighborhood and street that a link names, now that its city is here. */
+async function openPlace(cityId: string, { camera, neighborhoodId, streetId }: SharedView) {
+  const { cityData, setNeighborhood } = useMapStore.getState();
+  if (cityData?.neighborhoods.some(({ id }) => id === neighborhoodId)) {
+    if (camera) useMapStore.setState({ neighborhoodId });
+    else setNeighborhood(neighborhoodId);
+  }
+  if (!streetId) return;
+  const street = findStreet(await loadStreets(cityId), streetId);
+  const { activeCityId, street: chosen, showStreet } = useMapStore.getState();
+  if (street && !chosen && activeCityId === cityId) showStreet(street, { move: camera === null });
+}
+
 function useCityLoader() {
+  const linkRef = useRef<SharedView | null>(null);
   const activeCityId = useMapStore((state) => state.activeCityId);
   const { setCityIndex, setCityData, setClimate, setError } = useMapStore.getState();
 
@@ -37,13 +57,21 @@ function useCityLoader() {
       const cityData = await loadCityData(cityId, controller.signal);
       controller.signal.throwIfAborted(); // another city was chosen while the last bytes were parsed
       setCityData(cityData);
+      const link = linkRef.current;
+      linkRef.current = null; // only for the city that the page opens with
+      if (link?.city === cityId) openPlace(cityId, link).catch(console.error);
       if (!cityData.metrics.context_provenance.climate) return;
       const climate = await loadClimate(cityId, controller.signal);
       controller.signal.throwIfAborted();
       setClimate(climate);
     };
-    if (activeCityId === null) loadCityIndex(controller.signal).then(setCityIndex, fail);
-    else loadCity(activeCityId).catch(fail);
+    if (activeCityId === null) {
+      loadCityIndex(controller.signal).then((index) => {
+        if (controller.signal.aborted) return;
+        linkRef.current = parseLink(window.location.hash);
+        setCityIndex(index, linkRef.current);
+      }, fail);
+    } else loadCity(activeCityId).catch(fail);
     return () => controller.abort();
   }, [activeCityId, setCityIndex, setCityData, setClimate, setError]);
 }
@@ -59,6 +87,7 @@ function useReveal() {
 export function Dashboard() {
   useReveal();
   useCityLoader();
+  useAddressBar();
   useEffect(registerServiceWorker, []);
   const city = useMapStore(selectActiveCity);
   const grid = useMapStore((state) => state.cityIndex?.grid);
@@ -85,7 +114,13 @@ export function Dashboard() {
             ) : (
               // A full sheet covers half of each pill, so they give way to it.
               <div inert={sheet === "full"} className="w-full transition-opacity duration-200 inert:pointer-events-none inert:opacity-0">
-                <LayerPills />
+                <LayerPills onStreetChosen={() => setSheet("peek")} />
+              </div>
+            )}
+            {/* A raised sheet leaves too little of the map for the card. */}
+            {!isDesktop && (
+              <div inert={sheet !== "peek"} className="w-full px-3 inert:hidden">
+                <StreetCard />
               </div>
             )}
             {isSample && (
@@ -111,6 +146,20 @@ export function Dashboard() {
               <LegendCard detailed={isDesktop} />
             </div>
           </div>
+          {isDesktop && (
+            <div className="pointer-events-none absolute right-3 top-3 w-72 space-y-2 *:pointer-events-auto">
+              {/* Over the card, for the list of results. */}
+              <div className="relative z-10 flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <StreetSearch key={city?.id} floating />
+                </div>
+                <div className="glass rounded-xl">
+                  <ShareButton />
+                </div>
+              </div>
+              <StreetCard />
+            </div>
+          )}
         </div>
       </div>
       {isDesktop ? <Sidebar /> : <BottomSheet level={sheet} onLevelChange={setSheet} />}

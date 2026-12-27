@@ -1,8 +1,11 @@
+import { latLngToCell } from "h3-js";
 import { create } from "zustand";
 import { type HexLayer, type HexLayerId, type LayerId, topLayer } from "@/components/map/layers";
 import type { Messages } from "@/i18n/locales/en";
 import type { CityData } from "@/lib/data";
-import { boundsOf } from "@/lib/geometry";
+import { boundsOf, type Camera } from "@/lib/geometry";
+import { formatLink, type SharedView } from "@/lib/shareLink";
+import type { Street } from "@/lib/streets";
 import type { Bounds, CityConfig, CityIndex, ClimateSeries, H3CellMetrics, H3CellRecord } from "@/types/spatial";
 import type { Histogram } from "@/workers/statsEngine";
 
@@ -37,8 +40,12 @@ export interface MapState {
   /** When set, the statistics cover this neighborhood instead of the cells in view. */
   neighborhoodId: string | null;
   pins: Pins;
+  /** The street found last. Its hexagons are selected with it. */
+  street: Street | null;
+  /** Where the map came to rest. Before it moves for the first time: where a link says to open it, or null. */
+  camera: Camera | null;
   /** Where the map should fly. Each new object is a new request. */
-  focus: { bounds: Bounds } | null;
+  focus: { bounds: Bounds; isStreet?: boolean } | null;
   hoveredId: string | null;
   hoverSource: HoverSource;
   selectedIds: ReadonlySet<string>;
@@ -46,7 +53,8 @@ export interface MapState {
   histogram: Histogram | null;
   error: ErrorKey | null;
 
-  setCityIndex: (index: CityIndex) => void;
+  /** Open the city that a link names, as the link shows it, or else the default one. */
+  setCityIndex: (index: CityIndex, link: SharedView) => void;
   setCity: (id: string) => void;
   setCityData: (data: CityData) => void;
   setClimate: (climate: ClimateSeries) => void;
@@ -61,6 +69,10 @@ export interface MapState {
   togglePin: (id: string) => void;
   /** Select one cell and show it on the map. */
   showCell: (id: string) => void;
+  /** Mark a street and select its hexagons. The map goes there, unless it was opened where a link says. */
+  showStreet: (street: Street, options?: { move: boolean }) => void;
+  clearStreet: () => void;
+  setCamera: (camera: Camera) => void;
   setHovered: (id: string | null, source: HoverSource) => void;
   setSelected: (ids: Iterable<string>) => void;
   toggleSelected: (id: string) => void;
@@ -77,6 +89,8 @@ const NO_CITY = {
   viewport: null,
   neighborhoodId: null,
   pins: NO_PINS,
+  street: null,
+  camera: null,
   focus: null,
   hoveredId: null,
   selectedIds: new Set<string>(),
@@ -101,7 +115,14 @@ export const useMapStore = create<MapState>()((set) => ({
   treesInRange: false,
   hoverSource: "map",
 
-  setCityIndex: (cityIndex) => set({ cityIndex, activeCityId: cityIndex.default_city }),
+  setCityIndex: (cityIndex, link) =>
+    set(({ layers }) => {
+      const known = cityIndex.cities.some(({ id }) => id === link.city);
+      if (!known) return { cityIndex, activeCityId: cityIndex.default_city };
+      const visible = (id: LayerId) => link.layers?.includes(id) ?? layers[id].visible;
+      const shown = Object.entries(layers).map(([id, settings]) => [id, { ...settings, visible: visible(id as LayerId) }]);
+      return { cityIndex, activeCityId: link.city, camera: link.camera, layers: Object.fromEntries(shown) as MapState["layers"] };
+    }),
   setCity: (id) => set((state) => (state.activeCityId === id ? state : { ...NO_CITY, activeCityId: id })),
   setCityData: (cityData) => set({ cityData }),
   setClimate: (climate) => set({ climate }),
@@ -136,6 +157,21 @@ export const useMapStore = create<MapState>()((set) => ({
     const bounds = boundsOf([id]);
     set({ selectedIds: new Set([id]), focus: bounds && { bounds } });
   },
+  showStreet: (street, { move } = { move: true }) =>
+    set(({ cityData, focus }) => {
+      if (!cityData) return {};
+      const crossed = cellsOfStreet(street, cityData);
+      const bounds = boundsOf(crossed);
+      const known = crossed.filter((id) => cityData.cells.has(id));
+      return { street, selectedIds: new Set(known), focus: move && bounds ? { bounds, isStreet: true } : focus };
+    }),
+  clearStreet: () =>
+    set(({ street, cityData, selectedIds }) => {
+      if (!street || !cityData) return { street: null };
+      const crossed = new Set(cellsOfStreet(street, cityData));
+      return { street: null, selectedIds: new Set([...selectedIds].filter((id) => !crossed.has(id))) };
+    }),
+  setCamera: (camera) => set({ camera }),
   setSelected: (ids) => set({ selectedIds: new Set(ids) }),
   toggleSelected: (id) =>
     set((state) => {
@@ -146,6 +182,21 @@ export const useMapStore = create<MapState>()((set) => ({
   setHistogram: (histogram) => set({ histogram }),
   setError: (error) => set({ error }),
 }));
+
+/** The hexagons of the finest size that a street crosses, whether or not they have data. */
+export const cellsOfStreet = ({ points }: Street, { finestResolution }: CityData): string[] => [
+  ...new Set(points.map(([lng, lat]) => latLngToCell(lat, lng, finestResolution))),
+];
+
+/** What the page shows, as the end of its address. */
+export const selectLink = ({ activeCityId, layers, camera, neighborhoodId, street }: MapState): string =>
+  formatLink({
+    city: activeCityId,
+    layers: (Object.keys(layers) as LayerId[]).filter((id) => layers[id].visible),
+    camera,
+    neighborhoodId,
+    streetId: street?.id ?? null,
+  });
 
 export const selectActiveCity = (state: MapState): CityConfig | undefined =>
   state.cityIndex?.cities.find((city) => city.id === state.activeCityId);

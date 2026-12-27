@@ -7,6 +7,7 @@
   <city>/<city>_climate_series.json monthly climate history and averages
   <city>/<city>_metrics.json        columnar H3CellMetrics plus provenance
   <city>/<city>_neighborhoods.json  averages, goal gap and top priority cells per neighborhood
+  <city>/<city>_streets.json        streets by name, for the search
 
 Usage: python etl/scripts/03_export_tiles.py [--city ID]
 """
@@ -25,6 +26,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
+import streets
 from common import (
     IDENTITY_FIELDS,
     METRIC_FIELDS,
@@ -287,6 +289,22 @@ def export_climate(city: City, provenance: dict[str, Any]) -> None:
         log.info("%s: %.0f KB", output.name, output.stat().st_size / 1e3)
 
 
+def export_streets(city: City, cells: pd.DataFrame, provenance: dict[str, Any]) -> None:
+    source, output = city.raw_dir / "addresses.parquet", city.web_dir / f"{city.id}_streets.json"
+    output.unlink(missing_ok=True)
+    if not source.exists():
+        return
+    known = [cells["neighborhood_name"].drop_duplicates()]
+    for layer in ("places", "roads"):
+        if (path := city.raw_dir / f"{layer}.parquet").exists():
+            known.append(pd.read_parquet(path, columns=["name"])["name"].dropna())
+    index = streets.index_streets(pd.read_parquet(source), int(cells["resolution"].max()))
+    header = {"schema_version": SCHEMA_VERSION, "city_id": city.id, "provenance": provenance["streets"]}
+    write_json(output, header | streets.streets_payload(index, streets.Spelling(pd.concat(known))), compact=True)
+    size = output.read_bytes()
+    log.info("%s: %.0f KB, %.0f KB gzipped", output.name, len(size) / 1e3, len(gzip.compress(size, 6)) / 1e3)
+
+
 def export_city(city: City, config: dict[str, Any]) -> None:
     cells = gpd.read_parquet(city.grid_dir / "cells.parquet")
     provenance = read_json(city.raw_dir / "provenance.json")
@@ -301,6 +319,7 @@ def export_city(city: City, config: dict[str, Any]) -> None:
 
     export_neighborhoods(city, cells, config["tree_goal"]["target_pct"])
     export_climate(city, provenance)
+    export_streets(city, cells, provenance)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         for path in filter(None, (export_h3(city, cells, config["grid"], work), export_basemap(city, work), export_trees(city, work))):

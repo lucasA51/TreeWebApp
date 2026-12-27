@@ -22,6 +22,14 @@ The built site can be installed, and works without a connection after one visit.
 - City data comes from the network first. The last copy is used when there is no connection, or when an answer takes more than 5 seconds.
 - Map tiles are stored as they are viewed, up to 500 byte ranges, so offline the map shows the places seen before.
 
+### Find a street, and share a link
+
+The search finds a street by any part of its name, with or without accents, and by its neighborhood. The map then marks it, and a card averages the hexagons that it crosses. The figures describe those hexagons, not the street alone.
+
+- The search runs in the browser. Nothing that is typed leaves the device.
+- Each city's streets are in `<city>_streets.json`, which loads when the search is first used: about 0.1 MB compressed for most cities, 0.5 MB for Rio de Janeiro and 1 MB for São Paulo.
+- The page's address follows what the map shows: city, layers, position, neighborhood and street. The share button copies it, or opens the system's share menu on touch screens. All of it stands after the `#`, which browsers do not send to the server.
+
 ### Languages
 
 The app is in English, Portuguese and Spanish. It opens in the language chosen last, or else in the browser's, or else in English. The menu beside the city changes it without reloading the page.
@@ -49,6 +57,7 @@ Each script accepts `--city <id>`. Step 1 takes a few minutes the first time, mo
 | Street trees per block face | IBGE Censo 2022, by census tract | Sample data calibrated to the city mean |
 | Residents with 3 or more trees near home | IBGE Censo 2022, by census tract | No national goal shown |
 | Income of household heads | IBGE Censo 2022, by census tract | No income and heat layer |
+| Streets for the search | IBGE Censo 2022, address register (CNEFE) | No search results |
 | Population | IBGE Censo 2022, by census tract | Empty |
 | NDVI and canopy | Sentinel-2, dry-season median | Empty |
 | Ground temperature | Landsat 8/9, dry-season mornings | Empty |
@@ -72,6 +81,7 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 
 - **National tree goal** is target 7.1 of Brazil's National Urban Tree Plan ([Portaria GM/MMA 1.639/2026](https://sintse.tse.jus.br/documentos/2026/Mar/13/para-conhecimento-geral/portaria-no-1-639-de-12-de-marco-de-2026-estabelece-o-plano-nacional-de-arborizacao-urbana)): 65% of residents with 3 or more trees around their home by 2045, set under `tree_goal` in `cities.yaml`. Progress is the share of residents whose side of the block had that many trees in the 2022 census, out of everyone surveyed, as IBGE counts it. It is a stricter test than street arborization, which needs one tree and counts block faces. The goal is for the country, and cities have no target of their own.
 - **Income group** ranks a city's hexagons by the average monthly income of household heads, from 1 for the lowest to 5 for the highest, so that each group has a fifth of the residents. Hexagons with fewer than `min_income_households` households have none. IBGE's average leaves out heads without an income. The groups compare places within one city, not people or cities. The income and heat layer joins groups 1 and 2 as low income and 4 and 5 as high, against the same thirds of ground temperature as the canopy and heat layer. "Trees and heat by income", under Compare, averages canopy and heat over the residents of each group, not over its land.
+- **Streets** come from the addresses that the census listed. Each street is listed once in every neighborhood that its addresses name, and namesakes more than about 2 km apart are listed separately. The register has no accents, so the pipeline takes the spelling from OpenStreetMap. Streets without a name are left out.
 - **Neighborhood figures** are averages over a neighborhood's small hexagons, except street arborization, which counts its block faces, and residents near trees, which counts its residents. Neighborhoods come from the census where it names them, and São Paulo's are its 96 official districts. São Luís has neither, so each hexagon belongs to the nearest named place and the limits are approximate. The same goes for rural hexagons in any city.
 
 - **Comparing cities:** heat is relative to each city's own mean, priority to its own highest hexagon and income groups to its own residents, so none of them can be compared between cities. Canopy cover can only be compared roughly, because the images are from different months.
