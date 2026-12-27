@@ -4,7 +4,7 @@ import { NeighborhoodSelect } from "@/components/panels/NeighborhoodSelect";
 import type { I18n } from "@/i18n/createI18n";
 import { useI18n } from "@/i18n/useI18n";
 import { useMapStore } from "@/store/useMapStore";
-import type { NeighborhoodSummary } from "@/types/spatial";
+import type { NeighborhoodSummary, TreeGoalProgress } from "@/types/spatial";
 
 /** The same letters mark the two neighborhoods on the map. */
 const SLOTS = [
@@ -30,9 +30,11 @@ interface Row {
   range?: readonly [number, number];
   /** The metric's colors on the map. Left out where it has none. */
   ramp?: Ramp;
+  /** A value to reach, marked on the bar. */
+  goal?: number;
 }
 
-const rows = ({ t: { compare: t }, integer, fixed, metric }: I18n, target: number): Row[] => {
+const rows = ({ t: { compare: t }, integer, fixed, metric }: I18n, goal: TreeGoalProgress | undefined): Row[] => {
   const percent = (value: number) => `${fixed(value, 0)}%`;
   const score = (value: number) => fixed(value, 0);
   const heat = (value: number) => metric("uhi_anomaly_delta_t", value);
@@ -40,7 +42,12 @@ const rows = ({ t: { compare: t }, integer, fixed, metric }: I18n, target: numbe
     { key: "canopy_cover_pct", label: t.rows.canopy_cover_pct, format: percent, range: [0, 100], ramp: RAMPS.canopy },
     { key: "uhi_anomaly_delta_t", label: t.rows.uhi_anomaly_delta_t, format: heat, range: [-6, 6], ramp: RAMPS.heat },
     { key: "street_arborization_pct", label: t.rows.street_arborization_pct, format: percent, range: [0, 100], ramp: RAMPS.arborization },
-    { key: "arborization_gap_pct", label: t.gap(integer(target)), format: score, range: [0, target] },
+    ...(goal
+      ? ([
+          { key: "residents_near_trees_pct", label: t.nearTrees(integer(goal.min_trees)), format: percent, range: [0, 100], goal: goal.target_pct },
+          { key: "tree_goal_gap_pct", label: t.gap(integer(goal.target_pct)), format: score, range: [0, goal.target_pct] },
+        ] satisfies Row[])
+      : []),
     { key: "priority_planting_score", label: t.rows.priority_planting_score, format: score, range: [0, 100], ramp: RAMPS.priority },
     { key: "population", label: t.rows.population, format: integer },
     { key: "cell_count", label: t.rows.cell_count, format: integer },
@@ -48,7 +55,7 @@ const rows = ({ t: { compare: t }, integer, fixed, metric }: I18n, target: numbe
 };
 
 /** A bar that starts at zero, wherever zero falls in the range, in the color its value has on the map. */
-function Bar({ value, range: [low, high], ramp }: { value: number; range: readonly [number, number]; ramp?: Ramp }) {
+function Bar({ value, range: [low, high], ramp, goal }: { value: number } & Required<Pick<Row, "range">> & Pick<Row, "ramp" | "goal">) {
   const position = (v: number) => (100 * (Math.min(Math.max(v, low), high) - low)) / (high - low);
   const [start, end] = [position(0), position(value)].sort((a, b) => a - b) as [number, number];
   return (
@@ -58,6 +65,7 @@ function Bar({ value, range: [low, high], ramp }: { value: number; range: readon
         style={{ left: `${start}%`, width: `${end - start}%`, background: ramp && cssColor(rampColor(ramp, value)) }}
       />
       {low < 0 && <span className="absolute -inset-y-0.5 w-px bg-muted" style={{ left: `${position(0)}%` }} />}
+      {goal !== undefined && <span className="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-ink ring-2 ring-panel" style={{ left: `${position(goal)}%` }} />}
     </span>
   );
 }
@@ -119,6 +127,7 @@ export function ComparePanel() {
   const { compare: t, noData } = i18n.t;
   const pins = useMapStore((state) => state.pins);
   const cityData = useMapStore((state) => state.cityData);
+  const goal = useMapStore((state) => state.cityIndex?.tree_goal);
   const setPin = useMapStore((state) => state.setPin);
   const [a, b] = pins.map((id) => cityData?.neighborhoods.find((neighborhood) => neighborhood.id === id));
   const summary = a && b && verdict(i18n, a, b);
@@ -154,7 +163,7 @@ export function ComparePanel() {
             </tr>
           </thead>
           <tbody>
-            {rows(i18n, cityData.arborizationTarget).map(({ key, label, format, range, ramp }) => (
+            {rows(i18n, goal).map(({ key, label, format, range, ramp, goal }) => (
               <tr key={key} className="border-t border-line">
                 <th scope="row" className="py-2 pr-1 text-left text-xs font-normal text-muted">
                   {label}
@@ -164,7 +173,7 @@ export function ComparePanel() {
                   return (
                     <td key={slot} className="py-2 pl-3 align-top font-semibold tabular-nums text-ink">
                       {value !== null ? format(value) : neighborhood ? <span className="font-normal text-muted">{noData}</span> : "–"}
-                      {value !== null && range && <Bar value={value} range={range} ramp={ramp} />}
+                      {value !== null && range && <Bar value={value} range={range} ramp={ramp} goal={goal} />}
                     </td>
                   );
                 })}

@@ -12,6 +12,39 @@
       "max_zoom": 12
     }
   ],
+  "tree_goal": {
+    "target_pct": 65,
+    "min_trees": 3,
+    "year": 2045,
+    "url": "https://sintse.tse.jus.br/documentos/2026/Mar/13/para-conhecimento-geral/portaria-no-1-639-de-12-de-marco-de-2026-estabelece-o-plano-nacional-de-arborizacao-urbana",
+    "country_pct": 45.5,
+    "cities": {
+      "sao-luis": {
+        "pct": 17.6,
+        "residents": 1020149
+      },
+      "teresina": {
+        "pct": 31.6,
+        "residents": 811489
+      },
+      "rio-de-janeiro": {
+        "pct": 48.4,
+        "residents": 6148100
+      },
+      "cuiaba": {
+        "pct": 49.2,
+        "residents": 627308
+      },
+      "sao-paulo": {
+        "pct": 44.5,
+        "residents": 11304202
+      },
+      "belem": {
+        "pct": 24.3,
+        "residents": 1293069
+      }
+    }
+  },
   "cities": [
     {
       "id": "sao-luis",

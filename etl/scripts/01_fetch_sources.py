@@ -3,6 +3,7 @@
   boundary.parquet  municipal boundary     IBGE malhas -> Overture -> bbox rectangle
   tracts.parquet    block faces per tract  IBGE Censo 2022 -> deterministic sample data
                     and population         IBGE Censo 2022
+  tree_goal.json    residents near trees   IBGE Censo 2022, city and Brazil
   trees.parquet     mapped single trees    OpenStreetMap by Overpass -> by Overture
   places / roads / water / parks.parquet   Overture Maps (OpenStreetMap)
   climate.json      monthly climate         Open-Meteo archive (climate.py)
@@ -96,15 +97,39 @@ def tree_variables(rows: list[tuple[str, str]]) -> tuple[list[str], str]:
     return present, absent[0]
 
 
-def read_dictionary(body: bytes) -> list[tuple[str, str]]:
-    """Extract (V code, description) rows about block faces from IBGE's zipped .xlsx dictionaries."""
+def resident_variables(rows: list[tuple[str, str]], min_trees: int) -> tuple[list[str], list[str]]:
+    """Pick the variables that count residents by the trees on their side of the block.
+
+    Returns the codes for at least `min_trees` trees, and the codes of everyone surveyed. IBGE's own
+    percentages also count the few residents whose trees were not recorded ("saltado"), so these do.
+    """
+    enough: list[str] = []
+    surveyed: list[str] = []
+    fewest: list[int] = []
+    for code, description in rows:
+        _, found, answer = fold(description).partition("arborizacao - ")
+        if not found:
+            continue
+        surveyed.append(code)
+        if number := re.search(r"\d+", answer):
+            fewest.append(int(number[0]))
+            if fewest[-1] >= min_trees:
+                enough.append(code)
+    # Without a class that starts at min_trees, the classes cannot answer the question.
+    if min_trees not in fewest or len(surveyed) != len(fewest) + 2 or len(set(surveyed)) != len(surveyed):
+        raise ValueError(f"Unexpected tree variables for residents: {surveyed}, classes from {fewest}")
+    return enough, surveyed
+
+
+def read_dictionary(body: bytes, topic: str = "face") -> list[tuple[str, str]]:
+    """Extract (V code, description) rows about one topic from IBGE's zipped .xlsx dictionaries."""
     rows: list[tuple[str, str]] = []
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
         for name in archive.namelist():
             if not name.lower().endswith(".xlsx"):
                 continue
             for sheet, frame in pd.read_excel(archive.open(name), sheet_name=None, header=None, dtype=str).items():
-                if "face" not in fold(f"{Path(name).name} {sheet}"):
+                if topic not in fold(f"{Path(name).name} {sheet}"):
                     continue
                 for record in frame.fillna("").itertuples(index=False):
                     cells = [str(value).strip() for value in record]
@@ -114,8 +139,8 @@ def read_dictionary(body: bytes) -> list[tuple[str, str]]:
     return rows
 
 
-def read_block_faces(body: bytes, city: City, present: list[str], absent: str) -> pd.DataFrame:
-    """Read the city's tracts from the national table. IBGE marks suppressed values with 'X'."""
+def read_tract_counts(body: bytes, columns: list[str], prefix: str = "") -> pd.DataFrame:
+    """Read the tracts whose code starts with `prefix` from a national table. IBGE's 'X', for suppressed, becomes null."""
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
         name = next(n for n in archive.namelist() if n.lower().endswith(".csv"))
         chunks = []
@@ -124,18 +149,48 @@ def read_block_faces(body: bytes, city: City, present: list[str], absent: str) -
                 chunk.columns = [c.strip().strip('"').upper() for c in chunk.columns]
                 key = next(c for c in chunk.columns if "SETOR" in c)
                 chunk = chunk.rename(columns={key: "CD_SETOR"})
-                chunks.append(chunk.loc[chunk["CD_SETOR"].str.startswith(city.ibge_code), ["CD_SETOR", *present, absent]])
-    faces = pd.concat(chunks, ignore_index=True)
-    counts = faces[[*present, absent]].apply(pd.to_numeric, errors="coerce")
+                chunk = chunk.loc[chunk["CD_SETOR"].str.startswith(prefix), ["CD_SETOR", *columns]]
+                chunks.append(chunk.assign(**{c: pd.to_numeric(chunk[c], errors="coerce") for c in columns}))
+    return pd.concat(chunks, ignore_index=True)
+
+
+def read_block_faces(body: bytes, city: City, present: list[str], absent: str) -> pd.DataFrame:
+    counts = read_tract_counts(body, [*present, absent], city.ibge_code)
     # A tract with any suppressed count is unknown, not zero.
     with_trees = counts[present].sum(axis=1, skipna=False)
     return pd.DataFrame(
         {
-            "tract_id": faces["CD_SETOR"],
+            "tract_id": counts["CD_SETOR"],
             "faces_with_trees": with_trees,
             "faces_total": with_trees + counts[absent],
         }
     )
+
+
+def read_residents(body: bytes, enough: list[str], surveyed: list[str]) -> pd.DataFrame:
+    """Every tract of the country, with its residents surveyed and those of them near enough trees."""
+    counts = read_tract_counts(body, surveyed)
+    return pd.DataFrame(
+        {
+            "tract_id": counts["CD_SETOR"],
+            "residents_surveyed": counts[surveyed].sum(axis=1, skipna=False),
+            "residents_near_trees": counts[enough].sum(axis=1, skipna=False),
+        }
+    )
+
+
+def goal_progress(residents: pd.DataFrame, city: City) -> dict[str, float]:
+    """Share of residents near enough trees, in the city and in the country."""
+
+    def share(tracts: pd.DataFrame) -> float:
+        return round(100 * tracts["residents_near_trees"].sum() / tracts["residents_surveyed"].sum(), 1)
+
+    in_city = residents[residents["tract_id"].str.startswith(city.ibge_code)]
+    return {
+        "city_pct": share(in_city),
+        "city_residents": int(in_city["residents_surveyed"].sum()),
+        "country_pct": share(residents),
+    }
 
 
 def census_areas(tracts: pd.DataFrame) -> pd.Series:
@@ -149,10 +204,17 @@ def census_areas(tracts: pd.DataFrame) -> pd.Series:
     return neighborhoods
 
 
-def fetch_ibge_tracts(session: requests.Session, city: City, sources: dict[str, str]) -> gpd.GeoDataFrame:
-    present, absent = tree_variables(read_dictionary(download(session, sources["ibge_block_faces_dictionary"])))
+def fetch_ibge_tracts(
+    session: requests.Session, city: City, sources: dict[str, str], min_trees: int
+) -> tuple[gpd.GeoDataFrame, dict[str, float]]:
+    """The city's tracts, and its progress toward the national tree goal."""
+    dictionary = download(session, sources["ibge_street_dictionary"])
+    present, absent = tree_variables(read_dictionary(dictionary))
     log.info("IBGE tree variables: with=%s without=%s", present, absent)
     faces = read_block_faces(download(session, sources["ibge_block_faces"]), city, present, absent)
+    enough, surveyed = resident_variables(read_dictionary(dictionary, "pessoas"), min_trees)
+    log.info("IBGE resident variables: near trees=%s of %s", enough, surveyed)
+    residents = read_residents(download(session, sources["ibge_residents"]), enough, surveyed)
 
     with tempfile.NamedTemporaryFile(suffix=".gpkg") as handle:
         handle.write(download(session, sources["ibge_tracts"].format(uf=city.uf)))
@@ -166,11 +228,15 @@ def fetch_ibge_tracts(session: requests.Session, city: City, sources: dict[str, 
     tracts = tracts.dissolve(by="CD_SETOR", as_index=False)
     tracts["population"] = pd.to_numeric(tracts["V0001"], errors="coerce")
     merged = tracts.merge(faces, left_on="CD_SETOR", right_on="tract_id", how="left", validate="one_to_one")
+    merged = merged.drop(columns="tract_id").merge(
+        residents, left_on="CD_SETOR", right_on="tract_id", how="left", validate="one_to_one"
+    )
     if merged["faces_total"].notna().sum() == 0:
         raise ValueError("IBGE tract geometries and block-face table share no tract codes")
     merged["neighborhood_name"] = census_areas(merged)
     merged["tract_id"] = merged["CD_SETOR"]
-    return merged[["tract_id", "faces_with_trees", "faces_total", "population", "neighborhood_name", "geometry"]]
+    columns = ["faces_with_trees", "faces_total", "population", "residents_surveyed", "residents_near_trees"]
+    return merged[["tract_id", *columns, "neighborhood_name", "geometry"]], goal_progress(residents, city)
 
 
 # --- OpenStreetMap trees --------------------------------------------------------------
@@ -316,6 +382,8 @@ def fixture_tracts(city: City, boundary: gpd.GeoDataFrame, roads: gpd.GeoDataFra
             "faces_with_trees": rng.binomial(faces.to_numpy(), probability).astype(float),
             "faces_total": faces.to_numpy().astype(float),
             "population": np.nan,
+            "residents_surveyed": np.nan,
+            "residents_near_trees": np.nan,
             "neighborhood_name": pd.Series([None] * len(faces), dtype=object),
         },
         geometry=[shapely.Polygon([(x, y) for y, x in h3.cell_to_boundary(c)]) for c in faces.index],
@@ -409,19 +477,24 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
 
     # Census
     census_url = "https://www.ibge.gov.br/estatisticas/sociais/populacao/22827-censo-demografico-2022.html"
-    tracts = attempt("IBGE Censo 2022", lambda: fetch_ibge_tracts(session, city, sources))
-    if tracts is not None:
+    min_trees = config["tree_goal"]["min_trees"]
+    census_data = attempt("IBGE Censo 2022", lambda: fetch_ibge_tracts(session, city, sources, min_trees))
+    progress = None
+    if census_data is not None:
+        tracts, progress = census_data
         census = {
             "url": census_url,
             "license": "IBGE open data",
             "capture_date": "2022",
             "spatial_resolution": "Census tract, area-weighted to H3",
         }
+        surroundings = "IBGE, Censo 2022: Características Urbanísticas do Entorno dos Domicílios"
+        record(["street_arborization_pct"], census, source=surroundings, note="Share of block faces with at least one tree.")
         record(
-            ["street_arborization_pct"],
+            ["tree_goal"],
             census,
-            source="IBGE, Censo 2022: Características Urbanísticas do Entorno dos Domicílios",
-            note="Share of block faces with at least one tree.",
+            source=f"{surroundings} (moradores)",
+            note=f"Share of residents with {min_trees} or more trees on their side of the block.",
         )
         record(["population_density"], census, source="IBGE, Censo 2022: Agregados por Setores Censitários")
     else:
@@ -487,7 +560,10 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
             (city.raw_dir / name).unlink(missing_ok=True)
     for stale in city.raw_dir.glob("*.parquet"):
         stale.unlink()
-    (city.raw_dir / "climate.json").unlink(missing_ok=True)
+    for stale in ("climate.json", "tree_goal.json"):
+        (city.raw_dir / stale).unlink(missing_ok=True)
+    if progress is not None:
+        write_json(city.raw_dir / "tree_goal.json", progress)
     if hourly is not None:
         write_json(city.raw_dir / "climate.json", climate.summarize(hourly))
     for name, layer in layers.items():

@@ -6,6 +6,7 @@ import { ComparePanel } from "@/components/panels/ComparePanel";
 import { HeatPanel } from "@/components/panels/HeatPanel";
 import { PanelPlaceholder } from "@/components/panels/PanelPlaceholder";
 import { PrioritiesPanel } from "@/components/panels/PrioritiesPanel";
+import { TreeGoal } from "@/components/panels/TreeGoal";
 import { useI18n } from "@/i18n/useI18n";
 import { useMapStore } from "@/store/useMapStore";
 import type { Scope } from "@/workers/useScope";
@@ -45,7 +46,13 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
     case "heat":
       return <HeatPanel scope={scope} />;
     case "priorities":
-      return cityData ? <PrioritiesPanel onShowMap={onShowMap} /> : placeholder;
+      if (!cityData) return placeholder;
+      return (
+        <>
+          <TreeGoal />
+          <PrioritiesPanel onShowMap={onShowMap} />
+        </>
+      );
     case "compare":
       return cityData ? <ComparePanel /> : placeholder;
     case "climate":

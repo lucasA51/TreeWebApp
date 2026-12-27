@@ -31,7 +31,6 @@ export const METRIC_KEYS: readonly MetricKey[] = [
 export interface CityData {
   cells: Map<string, H3CellRecord>;
   neighborhoods: NeighborhoodSummary[]; // by name
-  arborizationTarget: number;
   finestResolution: H3CellRecord["resolution"];
   metrics: Omit<MetricsFile, "columns">;
 }
@@ -60,7 +59,6 @@ export async function loadCityData(cityId: string, signal: AbortSignal): Promise
   return {
     ...decodeMetrics(metrics),
     neighborhoods: neighborhoods.neighborhoods.toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR")),
-    arborizationTarget: neighborhoods.arborization_target_pct,
     finestResolution: neighborhoods.resolution,
   };
 }
