@@ -9,6 +9,7 @@ export const pt: Messages = {
   reload: "Recarregar",
   range: (from, to) => `${from} a ${to}`,
   ofHundred: (score) => `${score} de 100`,
+  ofFive: (group) => `${group} de 5`,
   cityMean: "Média da cidade",
   wholeView: "Área visível no mapa",
   sampleWarning: "Dados de exemplo, não são medições reais",
@@ -46,6 +47,7 @@ export const pt: Messages = {
     uhi_anomaly_delta_t: "Temp. da superfície vs. média",
     lst_celsius: "Temp. da superfície",
     priority_planting_score: "Prioridade de plantio",
+    income_tier: "Faixa de renda (1 a 5)",
   },
 
   layers: {
@@ -54,6 +56,7 @@ export const pt: Messages = {
     heat: { label: "Ilha de calor", description: "Temperatura da superfície comparada com a média da cidade" },
     bivariate: { label: "Cobertura e calor", description: "As duas medidas divididas em três faixas (baixa, média e alta) na área habitada" },
     priority: { label: "Prioridade de plantio", description: "Lugares quentes, populosos e com poucas árvores pontuam mais" },
+    income: { label: "Renda", description: "Lugares em cinco faixas de renda domiciliar, cada uma com um quinto dos moradores" },
     trees: { label: "Árvores mapeadas", description: "Árvores individuais registradas no OpenStreetMap" },
   },
 
@@ -79,8 +82,8 @@ export const pt: Messages = {
 
   legend: {
     title: "Legenda",
-    heatLow: "−6 °C ou menos",
-    heatHigh: "+6 °C ou mais",
+    heatTicks: ["−6 °C ou menos", "Média da cidade", "+6 °C ou mais"],
+    incomeTicks: ["Menor renda", "Média", "Maior renda"],
     leftOut: (value) => `As barras omitem os hexágonos com valor ${value}.`,
     noData: "Só contorno: sem dados suficientes",
     up: "Para cima:",
@@ -148,6 +151,24 @@ export const pt: Messages = {
     missing: (residents) => `Para chegar lá, cerca de ${residents} moradores a mais precisariam ter essas árvores por perto.`,
     reached: "A cidade já chegou lá.",
     source: "Ler o plano nacional",
+  },
+
+  income: {
+    title: "Árvores e calor por renda",
+    finding: (lowest, highest, trees) =>
+      `Onde a renda é menor, ${lowest} dos moradores têm ${trees} ou mais árvores no entorno de casa. Onde é maior, são ${highest}.`,
+    group: (group) => `Faixa de renda ${group}`,
+    averageIncome: "Renda mensal média dos responsáveis pelos domicílios",
+    reais: (amount) => `R$\u00a0${amount}`,
+    nearTrees: (trees) => `Moradores com ${trees} ou mais árvores no entorno de casa`,
+    canopy: "Cobertura arbórea onde moram",
+    heat: "Temp. da superfície onde moram vs. média (°C)",
+    hottest: {
+      lowest: "A superfície é mais quente onde a renda é menor.",
+      middle: "A superfície é mais quente onde a renda é intermediária, não onde é menor.",
+      highest: "A superfície é mais quente onde a renda é maior.",
+    },
+    note: "Cada faixa reúne os lugares onde mora um quinto da população. A comparação é entre lugares: uma família pobre em uma área rica entra na faixa da área.",
   },
 
   priorities: {
@@ -263,6 +284,8 @@ export const pt: Messages = {
       title: "Como ler os números com cuidado",
       goal: (trees, target) =>
         `**Meta nacional:** conta os moradores com pelo menos ${trees} árvores na face de quadra onde moram, segundo o Censo 2022. A camada de arborização das ruas conta as faces de quadra com pelo menos uma árvore, por isso mostra números maiores. A meta de ${target}% vale para o país como um todo, não para cada cidade.`,
+      income:
+        "**Faixas de renda:** cada hexágono tem a renda média dos responsáveis pelos domicílios no Censo 2022, e os hexágonos da cidade são ordenados em cinco faixas. Elas comparam lugares de uma mesma cidade, não pessoas, e a mesma faixa pode representar outra renda em outra cidade. Áreas de baixa renda na periferia podem ter muita cobertura arbórea por perto e, ainda assim, poucas árvores nas ruas.",
       cities:
         "**Entre cidades:** o calor é relativo à média de cada cidade, e a prioridade, ao hexágono de maior pontuação daquela cidade. Nenhum dos dois diz qual cidade é mais quente ou precisa mais de árvores. As imagens de satélite também podem ser de meses diferentes.",
       correlation:
@@ -291,6 +314,7 @@ export const pt: Messages = {
     treesMissing: "A maioria das árvores da cidade não aparece.",
     blockFaces: "Proporção de faces de quadra com pelo menos uma árvore.",
     residentsNearTrees: "Proporção de moradores com # ou mais árvores na face de quadra onde moram.",
+    incomeGroups: "Renda mensal média dos responsáveis pelos domicílios, em cinco faixas com um quinto dos moradores cada.",
     canopyThreshold: "Proporção da área com NDVI igual ou superior a #.",
     medianImages: "Mediana de # imagens da estação seca.",
     surfaceNotAir: "Temperatura da superfície, não do ar.",

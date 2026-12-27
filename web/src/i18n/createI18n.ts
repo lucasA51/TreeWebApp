@@ -50,6 +50,7 @@ export function createI18n(locale: Locale, t: Messages): I18n {
     ndvi_mean: (value) => fixed(value, 2),
     uhi_anomaly_delta_t: (value) => `${signed(value, 1)}\u00a0°C`,
     lst_celsius: (value) => `${fixed(value, 1)}\u00a0°C`,
+    income_tier: (value) => t.ofFive(fixed(value, 0)),
     priority_planting_score: (value) => t.ofHundred(fixed(value, 0)),
   };
 

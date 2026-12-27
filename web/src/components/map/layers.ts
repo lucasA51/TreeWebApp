@@ -3,7 +3,7 @@ import { BIVARIATE, bivariateClass, RAMPS, rampColor, rampStep, rampSteps, type 
 import type { NamedMetric } from "@/i18n/createI18n";
 import type { H3CellRecord, MetricKey, MetricsFile } from "@/types/spatial";
 
-export type HexLayerId = "arborization" | "canopy" | "heat" | "bivariate" | "priority";
+export type HexLayerId = "arborization" | "canopy" | "heat" | "bivariate" | "priority" | "income";
 export type LayerId = HexLayerId | "trees";
 
 /** Individual trees are drawn from this zoom on. Below it, only the hexagons are. */
@@ -22,7 +22,7 @@ export interface HexLayer extends LayerInfo {
   legend: Ramp | "bivariate";
   /** Null where the cell has no value. */
   color: (cell: H3CellRecord, breaks: TercileBreaks) => Rgb | null;
-  /** The same colors in nine classes, for marks that cannot each have their own. */
+  /** The same colors in at most nine classes, for marks that cannot each have their own. */
   classColors: readonly Rgb[];
   classOf: (cell: H3CellRecord, breaks: TercileBreaks) => number | null;
   /** The steps of the legend that cells are counted in. */
@@ -42,6 +42,7 @@ function rampLayer(
   { leftOut }: Pick<HexLayer, "leftOut"> = {},
 ): HexLayer {
   const ramp: Ramp = RAMPS[id];
+  const [classes, bins] = ramp.stepped ? [ramp.stops.length, ramp.stops.length] : [RAMP_CLASSES, RAMP_BINS];
   const read =
     <T>(answer: (value: number) => T) =>
     (cell: H3CellRecord): T | null => {
@@ -54,10 +55,10 @@ function rampLayer(
     leftOut,
     legend: ramp,
     color: read((value) => rampColor(ramp, value)),
-    classColors: rampSteps(ramp, RAMP_CLASSES),
-    classOf: read((value) => rampStep(ramp, value, RAMP_CLASSES)),
-    binColors: rampSteps(ramp, RAMP_BINS),
-    binOf: read((value) => (value === leftOut ? null : rampStep(ramp, value, RAMP_BINS))),
+    classColors: rampSteps(ramp, classes),
+    classOf: read((value) => rampStep(ramp, value, classes)),
+    binColors: rampSteps(ramp, bins),
+    binOf: read((value) => (value === leftOut ? null : rampStep(ramp, value, bins))),
   };
 }
 
@@ -85,6 +86,7 @@ export const HEX_LAYERS: readonly HexLayer[] = [
     binOf: bivariateClassOf,
   },
   rampLayer("priority", ["priority_planting_score"], { leftOut: 0 }),
+  rampLayer("income", ["income_tier"]),
 ];
 
 export const TREES_LAYER: LayerInfo & { id: "trees" } = {

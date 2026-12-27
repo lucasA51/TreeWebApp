@@ -103,6 +103,18 @@ def test_block_faces_filters_the_city_and_keeps_suppressed_tracts_unknown():
     assert len(faces) == 2 and faces.iloc[1][["faces_with_trees", "faces_total"]].isna().all()
 
 
+def test_incomes_are_summed_and_suppressed_tracts_stay_unknown():
+    city = CONFIG["cities"][0]
+    csv = f"CD_SETOR;V06001;V06004\n{city.ibge_code}001;100;1500.5\n{city.ibge_code}002;X;X\n9999999001;1;1\n"
+    incomes = fetch.read_incomes(zipped({"r.csv": csv.encode("latin-1")}), city)
+    assert incomes["income_sum"].iloc[0] == 150_050 and len(incomes) == 2 and pd.isna(incomes["income_sum"].iloc[1])
+    tracts = gpd.GeoDataFrame({"tract_id": [f"{city.ibge_code}001", "unlisted"]}, geometry=[shapely.Point(0, 0)] * 2, crs=4326)
+    assert fetch.add_incomes(tracts, incomes)["households"].iloc[0] == 100
+    assert fetch.add_incomes(tracts, None)["income_sum"].isna().all()
+    with pytest.raises(ValueError):
+        fetch.add_incomes(tracts.iloc[1:], incomes)
+
+
 # --- Spatial join ---
 
 
@@ -163,6 +175,38 @@ def test_priority_needs_heat_people_and_missing_canopy():
     )
     score = build.priority_score(cells)
     assert score[:5].tolist() == [100.0, 0.0, 0.0, 0.0, 25.0] and pd.isna(score[5])
+
+
+def test_income_tiers_hold_equal_shares_of_residents_not_of_cells():
+    cells = pd.DataFrame(
+        {
+            "h3_index": list("abcdefg"),
+            "households": [10.0, 10.0, 20.0, 10.0, 10.0, 10.0, np.nan],
+            "income_sum": [5e4, 1e4, 4e4, 3e4, 4e4, 1.1e4, np.nan],
+            "population": [100.0, 50.0, 100.0, 100.0, 100.0, 50.0, 900.0],
+        }
+    )
+    # c averages 2000 a household, although its sum is as high as that of e.
+    assert build.income_tiers(cells).tolist() == [5, 1, 2, 3, 4, 1, pytest.approx(np.nan, nan_ok=True)]
+
+
+def test_income_groups_average_over_residents():
+    cells = pd.DataFrame(
+        {
+            "resolution": [8, 9, 9, 9],
+            "income_tier": [1, 1, 1, None],
+            "households": [1.0, 100.0, 300.0, 5.0],
+            "income_sum": [9e9, 100_000.0, 600_000.0, 5.0],
+            "population": [1.0, 300.0, 100.0, 5.0],
+            "residents_surveyed": [1.0, 200.0, 200.0, 5.0],
+            "residents_near_trees": [1.0, 20.0, 80.0, 5.0],
+            "canopy_cover_pct": [99.0, 10.0, 50.0, 99.0],
+            "uhi_anomaly_delta_t": [9.0, None, 2.0, 9.0],
+        }
+    )
+    assert export.income_groups(cells) == [
+        {"tier": 1, "income_brl": 1750, "residents": 400, "canopy_cover_pct": 20.0, "uhi_anomaly_delta_t": 2.0, "residents_near_trees_pct": 25.0}
+    ]
 
 
 def test_neighborhood_rollups():
@@ -395,6 +439,18 @@ def test_metrics_file_is_consistent(city):
     limits |= {"ndvi_mean": (-1, 1), "lst_celsius": (15, 70), "priority_planting_score": (0, 100)}
     for metric, (low, high) in limits.items():
         assert all(v is None or low <= v <= high for v in columns.get(metric, []))
+
+
+@CITIES
+def test_income_groups_are_fifths_in_order(city):
+    data = json.loads((city.web_dir / f"{city.id}_metrics.json").read_text(encoding="utf-8"))
+    groups = data["income_groups"]
+    assert [g["tier"] for g in groups] == [1, 2, 3, 4, 5] and set(data["columns"]["income_tier"]) == {None, 1, 2, 3, 4, 5}
+    assert all(a["income_brl"] < b["income_brl"] for a, b in zip(groups, groups[1:]))
+    residents = [g["residents"] for g in groups]
+    assert min(residents) > 0.95 * max(residents)
+    goal = json.loads((common.WEB_DATA_DIR / "cities.json").read_text(encoding="utf-8"))["tree_goal"]["cities"][city.id]
+    assert np.average([g["residents_near_trees_pct"] for g in groups], weights=residents) == pytest.approx(goal["pct"], abs=1)
 
 
 @CITIES

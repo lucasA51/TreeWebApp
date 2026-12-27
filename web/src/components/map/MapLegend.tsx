@@ -51,7 +51,7 @@ function Histogram({ layer, opacity }: LegendProps) {
     <svg aria-hidden viewBox={`0 0 ${layer.binColors.length} ${BARS_HEIGHT}`} preserveAspectRatio="none" className="h-6 w-full" style={{ opacity }}>
       {counts?.map((count, bin) => {
         const height = count === 0 ? 0 : Math.max((BARS_HEIGHT * count) / highest, 1); // a single hexagon still shows
-        return <rect key={bin} x={bin} y={BARS_HEIGHT - height} width={0.9} height={height} fill={cssColor(layer.binColors[bin]!)} />;
+        return <rect key={bin} x={bin} y={BARS_HEIGHT - height} width={1 - layer.binColors.length / 250} height={height} fill={cssColor(layer.binColors[bin]!)} />;
       })}
     </svg>
   );
@@ -59,7 +59,7 @@ function Histogram({ layer, opacity }: LegendProps) {
 
 function RampLegend({ layer, ramp, opacity }: LegendProps & { ramp: Ramp }) {
   const { t } = useI18n();
-  const [start, middle, end] = ramp.ticks ?? [t.legend.heatLow, t.cityMean, t.legend.heatHigh];
+  const [start, middle, end] = typeof ramp.ticks === "string" ? t.legend[ramp.ticks] : ramp.ticks;
   const hovered = useMapStore((state) => selectHoveredCell(state)?.[layer.metrics[0]!] ?? null);
   return (
     <>

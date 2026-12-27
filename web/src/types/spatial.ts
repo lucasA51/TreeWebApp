@@ -55,6 +55,16 @@ export interface Provenance {
   note?: string;
 }
 
+/** The places where a fifth of the residents live, by income. Canopy and heat are averages over residents. */
+export interface IncomeGroup {
+  tier: H3CellMetrics["income_tier"];
+  income_brl: number; // mean monthly income of household heads
+  residents: number;
+  canopy_cover_pct: number | null;
+  uhi_anomaly_delta_t: number | null;
+  residents_near_trees_pct: number | null; // as in NeighborhoodSummary
+}
+
 /** <city>_metrics.json: one array per field, all in the same cell order. */
 export interface MetricsFile {
   schema_version: 2;
@@ -62,6 +72,8 @@ export interface MetricsFile {
   available_metrics: MetricKey[];
   /** The two split points between low, middle and high thirds, for the bivariate scale. */
   tercile_breaks: Partial<Record<MetricKey, [number, number]>>;
+  /** From the lowest income to the highest. Empty without income data, and absent from a copy stored before it was added. */
+  income_groups?: IncomeGroup[];
   provenance: Partial<Record<MetricKey, Provenance>>;
   context_provenance: Record<string, Provenance>;
   columns: { [K in CellIdentityKey]: H3CellMetrics[K][] } & {

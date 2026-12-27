@@ -105,7 +105,7 @@ function Content() {
 
       <Section title={care.title}>
         <ul className="list-disc space-y-1 pl-4">
-          {[...(goal ? [care.goal(integer(goal.min_trees), integer(goal.target_pct))] : []), care.cities, care.correlation, care.canopy].map((text) => (
+          {[...(goal ? [care.goal(integer(goal.min_trees), integer(goal.target_pct))] : []), ...(metrics.income_groups?.length ? [care.income] : []), care.cities, care.correlation, care.canopy].map((text) => (
             <li key={text}>
               <RichText>{text}</RichText>
             </li>

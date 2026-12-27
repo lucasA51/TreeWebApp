@@ -6,7 +6,7 @@ import { BIVARIATE, bivariateClass, RAMPS, rampColor, rampStep } from "@/compone
 import { HEX_LAYERS } from "@/components/map/layers";
 import { exportCells } from "@/lib/exportCells";
 import { pointsInArea } from "@/lib/geometry";
-import type { GridLevel, MetricsFile, Provenance } from "@/types/spatial";
+import type { GridLevel, H3CellRecord, MetricsFile, Provenance } from "@/types/spatial";
 
 const file: MetricsFile = {
   schema_version: 2,
@@ -56,6 +56,15 @@ describe("colors", () => {
 
   it("splits a ramp into equal steps, ends included", () => {
     expect([0, 11, 12, 100].map((value) => rampStep(RAMPS.canopy, value, 9))).toEqual([0, 0, 1, 8]);
+  });
+
+  it("gives each income group one plain color", () => {
+    const { stops } = RAMPS.income;
+    const income = HEX_LAYERS.find(({ id }) => id === "income")!;
+    const cells = [1, 2, 3, 4, 5].map((income_tier) => ({ income_tier }) as H3CellRecord);
+    expect(cells.map((cell) => income.color(cell, {}))).toEqual(stops);
+    expect(income.classColors).toEqual(stops);
+    expect(cells.map((cell) => income.binOf(cell, {}))).toEqual([0, 1, 2, 3, 4]);
   });
 
   it("gives hot and bare cells the magenta corner, and cool and leafy ones the green corner", () => {

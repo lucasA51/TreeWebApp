@@ -19,6 +19,7 @@ import shapely
 from rasterio.features import rasterize
 
 from common import (
+    INCOME_TIERS,
     IDENTITY_FIELDS,
     METRIC_FIELDS,
     WEIGHT_FIELDS,
@@ -41,6 +42,7 @@ DECIMALS = {
     "uhi_anomaly_delta_t": 1,
     "impervious_pct": 1,
     "population_density": 0,
+    "income_tier": 0,
     "priority_planting_score": 1,
 }
 FULL_COVER = 0.99  # share of the city that census areas cover when only slivers are left unnamed
@@ -102,6 +104,27 @@ def residents_near_trees(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, epsg:
     if tracts["residents_surveyed"].isna().all():
         return pd.DataFrame(np.nan, index=grid.index, columns=columns)
     return spread_counts(grid, tracts, columns, epsg)
+
+
+def household_incomes(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, epsg: int, min_households: float) -> pd.DataFrame:
+    """Households and the sum of their heads' incomes, null where there are too few to average."""
+    columns = ["households", "income_sum"]
+    if tracts["income_sum"].isna().all():
+        return pd.DataFrame(np.nan, index=grid.index, columns=columns)
+    sums = spread_counts(grid, tracts, columns, epsg)
+    return sums.where(sums["households"] >= min_households)
+
+
+def income_tiers(cells: pd.DataFrame) -> pd.Series:
+    """Rank cells by mean income into groups with an equal share of the residents, from 1 for the poorest.
+
+    A cell goes where the middle one of its residents falls, so the groups are only nearly equal.
+    """
+    income = cells["income_sum"] / cells["households"]
+    ranked = cells.assign(income=income)[income.notna()].sort_values(["income", "h3_index"])
+    middle = ranked["population"].cumsum() - ranked["population"] / 2
+    tiers = np.floor(INCOME_TIERS * middle / ranked["population"].sum()) + 1
+    return tiers.clip(upper=INCOME_TIERS).reindex(cells.index)
 
 
 def count_trees(grid: gpd.GeoDataFrame, trees: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame, resolution: int) -> pd.Series:
@@ -226,6 +249,8 @@ def build_city(city: City, config: dict[str, Any]) -> None:
         grid = grid.join(street_arborization(grid, tracts, city.epsg, config["min_block_faces"]))
         grid = grid.join(population(grid, tracts, boundary, city.epsg))
         grid = grid.join(residents_near_trees(grid, tracts, city.epsg))
+        grid = grid.join(household_incomes(grid, tracts, city.epsg, config["min_income_households"]))
+        grid["income_tier"] = income_tiers(grid)
         if trees is not None:
             grid["tree_count_osm"] = count_trees(grid, trees, boundary, resolution)
         grid = grid.join(pixels.metrics(grid, config["imagery"]["canopy_ndvi_threshold"]))
