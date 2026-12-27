@@ -56,6 +56,8 @@ ROAD_TIERS = {
     "unclassified": ("minor", 12),
 }
 PLACE_MIN_ZOOM = {"macrohood": 10, "neighborhood": 12}
+MIN_WATER_PIXELS = 4  # smaller ponds are only specks, and a large city has thousands of them
+WORLD_METERS = 40_075_016.7  # around the equator, drawn 512 pixels wide at zoom 0
 
 
 def run_tippecanoe(output: Path, layers: dict[str, Path], *args: str) -> None:
@@ -71,6 +73,15 @@ def write_features(path: Path, frame: gpd.GeoDataFrame, zooms: pd.Series | None 
                 feature["tippecanoe"] = {"minzoom": int(zooms.iloc[position])}
             handle.write(json.dumps(feature, ensure_ascii=False, separators=(",", ":")) + "\n")
     return path
+
+
+def water_min_zooms(water: gpd.GeoDataFrame) -> pd.Series:
+    """First zoom at which each water area covers a few pixels. All of them are there at the last one."""
+    area = water.to_crs(3857).area  # Web Mercator, like the pixels
+    zooms = pd.Series(BASEMAP_MAX_ZOOM, index=water.index)
+    for zoom in range(BASEMAP_MAX_ZOOM - 1, 5, -1):
+        zooms[area >= MIN_WATER_PIXELS * (WORLD_METERS / (512 * 2**zoom)) ** 2] = zoom
+    return zooms
 
 
 def export_h3(city: City, cells: gpd.GeoDataFrame, grid: list[dict[str, int]], work: Path) -> Path:
@@ -109,7 +120,7 @@ def export_basemap(city: City, work: Path) -> Path:
         water = water[water["subtype"] != "human_made"]
         polygons = water[water.geom_type.isin(["Polygon", "MultiPolygon"])][["geometry"]]
         lines = water[water.geom_type.isin(["LineString", "MultiLineString"])][["geometry"]]
-        layers["water"] = write_features(work / "water.geojsonl", polygons)
+        layers["water"] = write_features(work / "water.geojsonl", polygons, water_min_zooms(polygons))
         layers["waterway"] = write_features(work / "waterway.geojsonl", lines, pd.Series(11, index=lines.index))
     if (parks := raw("parks")) is not None:
         parks = parks[parks.geom_type.isin(["Polygon", "MultiPolygon"])][["geometry"]]
@@ -131,6 +142,7 @@ def export_basemap(city: City, work: Path) -> Path:
         "--minimum-zoom=6",
         f"--maximum-zoom={BASEMAP_MAX_ZOOM}",
         "--drop-rate=1",  # keep every place; the minimum zooms above do the thinning
+        "--simplification=4",  # half a pixel, below the last zoom. The default is an eighth
         "--coalesce",
         "--reorder",
         "--no-tile-size-limit",

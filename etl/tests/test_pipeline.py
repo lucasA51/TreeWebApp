@@ -80,6 +80,16 @@ def test_block_faces_filters_the_city_and_keeps_suppressed_tracts_unknown():
 # --- Spatial join ---
 
 
+def test_districts_name_tracts_only_where_the_census_names_no_neighborhood():
+    def names(neighborhoods: list[str | None], districts: list[str]) -> list[str | None]:
+        areas = fetch.census_areas(pd.DataFrame({"NM_BAIRRO": neighborhoods, "NM_DIST": districts}, dtype=object))
+        return [None if pd.isna(name) else name for name in areas]
+
+    assert names([None, "."], ["Lapa", "Moema"]) == ["Lapa", "Moema"]
+    assert names(["Centro", "."], ["Lapa", "Moema"]) == ["Centro", None]
+    assert names([None, None], ["São Luís", "São Luís"]) == [None, None]
+
+
 def test_interpolation_is_weighted_by_faces_and_nulls_thin_cells():
     def square(x: float, y: float = 0, size: float = 1000) -> shapely.Polygon:
         return shapely.box(x, y, x + size, y + size)
@@ -283,6 +293,27 @@ def test_rural_cells_do_not_join_a_city_neighborhood():
     boundary = gpd.GeoDataFrame(geometry=[shapely.box(-1000, -1000, 10_000, 1000)], crs=epsg)
     names = build.name_neighborhoods(cells, tracts, places, boundary, epsg)
     assert names.tolist() == ["Centro", "Povoado", "Povoado"]
+
+
+def test_border_cells_join_the_nearest_area_when_the_census_names_the_whole_city():
+    epsg = 31983
+
+    def squares(names: list[str], xs: list[float], half: float) -> gpd.GeoDataFrame:
+        shapes = [shapely.Point(x, 0).buffer(half, cap_style="square") for x in xs]
+        return gpd.GeoDataFrame({"name": names}, geometry=shapes, crs=epsg)
+
+    tracts = squares(["West", "East"], [0, 2002], 1000).rename(columns={"name": "neighborhood_name"})
+    boundary = gpd.GeoDataFrame(geometry=[shapely.box(-1000, -1000, 3002, 1000)], crs=epsg)
+    in_the_gap = squares(["Village"], [1001], 0.5)
+    cells = squares(["west", "east", "past the limit"], [0, 2000, 3100], 300)
+    names = build.name_neighborhoods(cells, tracts, in_the_gap, boundary, epsg)
+    assert names.tolist() == ["West", "East", "East"]
+
+
+def test_small_ponds_wait_until_they_are_more_than_a_speck():
+    squares = [shapely.box(0, 0, side, side) for side in (10, 160, 100_000)]  # meters at the equator
+    water = gpd.GeoDataFrame(geometry=squares, crs=3857).to_crs(common.WGS84)
+    assert export.water_min_zooms(water).tolist() == [export.BASEMAP_MAX_ZOOM, 10, 6]
 
 
 # --- Sample data ---
