@@ -71,13 +71,14 @@ export const BIVARIATE: readonly Rgb[] = [
 ].flatMap((row) => row.map(hex));
 
 /**
- * The same scale for income and heat: orange is hot, blue is high income. The strongest color marks
- * hot ground where incomes are low. Every pair is as distinct as in `BIVARIATE`, by the same measure.
+ * The same scale for income and heat: yellow is hot, violet is high income, as in `INCOME_COLORS`.
+ * They stay clear of the heat layer's blue and orange. The strongest yellow marks hot ground where
+ * incomes are low. Every pair is as distinct as in `BIVARIATE`, by the same measure.
  */
 export const INCOME_HEAT: readonly Rgb[] = [
-  ["#2e2f37", "#24527f", "#2f80cf"],
-  ["#8f4f1c", "#a09d9a", "#93c4f2"],
-  ["#f58518", "#f9c48e", "#fdf4ea"],
+  ["#2b2b33", "#453e8d", "#6550e5"],
+  ["#716128", "#858587", "#a8a0f3"],
+  ["#c8a00e", "#d4cf78", "#f9f9f9"],
 ].flatMap((row) => row.map(hex));
 
 const third = (value: number, [first, second]: readonly [number, number]) => (value < first ? 0 : value < second ? 1 : 2);
