@@ -13,6 +13,7 @@ export const en = {
   reload: "Reload",
   range: (from: string, to: string) => `${from} to ${to}`,
   ofHundred: (score: string) => `${score} of 100`,
+  ofFive: (group: string) => `${group} of 5`,
   cityMean: "City mean",
   wholeView: "What the map shows",
   sampleWarning: "Sample data, not real measurements",
@@ -50,6 +51,7 @@ export const en = {
     uhi_anomaly_delta_t: "Versus city mean",
     lst_celsius: "Ground temperature",
     priority_planting_score: "Planting priority",
+    income_tier: "Income group, 1 to 5",
   },
 
   layers: {
@@ -57,6 +59,7 @@ export const en = {
     canopy: { label: "Canopy cover", description: "Land under dense green vegetation (NDVI)" },
     heat: { label: "Heat island", description: "Ground temperature compared with the city mean" },
     bivariate: { label: "Canopy and heat", description: "Both, in thirds of the populated area" },
+    incomeHeat: { label: "Income and heat", description: "Income groups and ground temperature, each in three levels" },
     priority: { label: "Planting priority", description: "Hot, crowded places with little canopy score highest" },
     trees: { label: "Mapped trees", description: "Single trees recorded in OpenStreetMap" },
   },
@@ -91,10 +94,16 @@ export const en = {
     hotter: "hotter ground",
     right: "Right:",
     leafier: "more canopy",
+    richer: "higher income",
     shares: "Share of the hexagons that the statistics cover",
     hotBare: "Hot, bare",
     coolLeafy: "Cool, leafy",
     hotLeafy: "Hot, leafy",
+    hotShare: "Hot ground, by income:",
+    hotShares: "Share of the hexagons of each income level, among those that the statistics cover, that are in the top row",
+    lowIncome: "Low",
+    middleIncome: "Middle",
+    highIncome: "High",
   },
 
   heat: {
@@ -147,6 +156,24 @@ export const en = {
     missing: (residents: string) => `To get there, about ${residents} more residents would need them.`,
     reached: "The city is already there.",
     source: "Read the national plan",
+  },
+
+  income: {
+    title: "Trees and heat by income",
+    finding: (lowest: string, highest: string, trees: string) =>
+      `Where incomes are lowest, ${lowest} of residents have ${trees} or more trees around their home. Where they are highest, ${highest} do.`,
+    group: (group: string) => `Income group ${group}`,
+    averageIncome: "Average monthly income of household heads",
+    reais: (amount: string) => `R$\u00a0${amount}`,
+    nearTrees: (trees: string) => `Residents with ${trees} or more trees around their home`,
+    canopy: "Canopy cover where they live",
+    heat: "Ground where they live vs. city mean (°C)",
+    hottest: {
+      lowest: "The ground is hottest where incomes are lowest.",
+      middle: "The ground is hottest where incomes are in between, not where they are lowest.",
+      highest: "The ground is hottest where incomes are highest.",
+    },
+    note: "Each group is the places where a fifth of the residents live. It ranks places, so a poor household in a rich area counts with the area.",
   },
 
   priorities: {
@@ -263,6 +290,8 @@ export const en = {
       title: "Reading the numbers with care",
       goal: (trees: string, target: string) =>
         `**National goal:** it counts residents with at least ${trees} trees on their side of the block, in the 2022 census. The street arborization layer counts block faces with at least one tree, so its numbers are higher. The ${target}% is a goal for the whole country, not for each city.`,
+      income:
+        "**Income groups:** each hexagon has the average income of its household heads in the 2022 census, and the city’s hexagons are ranked into five groups. The groups compare places within one city, not people, and the same group can mean a different income in another city. Low-income areas at the edge of a city can have much canopy nearby and still few trees on the street.",
       cities:
         "**Between cities:** heat is relative to each city’s own mean and priority to its own top hexagon, so neither says which city is hotter or needs trees more. The satellite images can also be from different months.",
       correlation:
@@ -295,6 +324,7 @@ export const en = {
     treesMissing: "Most of the city's trees are missing.",
     blockFaces: "Share of block faces with at least one tree.",
     residentsNearTrees: "Share of residents with # or more trees on their side of the block.",
+    incomeGroups: "Average monthly income of household heads, in five groups with a fifth of the residents each.",
     canopyThreshold: "Share of land with NDVI of # or more.",
     medianImages: "Dry-season median of # images.",
     surfaceNotAir: "Ground surface temperature, not air temperature.",

@@ -21,8 +21,9 @@ WGS84 = 4326
 
 # Mirrors H3CellMetrics in web/src/types/spatial.ts (enforced by etl/tests).
 # Counts behind the metrics, kept in the pipeline to weight averages over several cells.
-WEIGHT_FIELDS = ["population", "block_faces", "residents_surveyed", "residents_near_trees"]
+WEIGHT_FIELDS = ["population", "block_faces", "residents_surveyed", "residents_near_trees", "households", "income_sum"]
 IDENTITY_FIELDS = ["h3_index", "resolution", "neighborhood_id", "neighborhood_name"]
+INCOME_TIERS = 5
 METRIC_FIELDS = [
     "tree_count_osm",
     "street_arborization_pct",

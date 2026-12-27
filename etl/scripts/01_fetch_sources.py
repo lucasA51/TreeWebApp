@@ -2,7 +2,7 @@
 
   boundary.parquet  municipal boundary     IBGE malhas -> Overture -> bbox rectangle
   tracts.parquet    block faces per tract  IBGE Censo 2022 -> deterministic sample data
-                    and population         IBGE Censo 2022
+                    population and income  IBGE Censo 2022
   tree_goal.json    residents near trees   IBGE Censo 2022, city and Brazil
   trees.parquet     mapped single trees    OpenStreetMap by Overpass -> by Overture
   places / roads / water / parks.parquet   Overture Maps (OpenStreetMap)
@@ -46,6 +46,10 @@ import imagery
 from common import WGS84, City, SourceUnavailable, fold, load_config, log, parse_args, read_json, select_cities, write_json
 
 CONTEXT_PADDING_DEG = 0.4  # basemap context drawn around the city. The map stops here too: MARGIN_DEG in MapView.tsx
+# Columns of IBGE's income table: household heads, and the mean monthly income of those with any.
+HOUSEHOLD_HEADS, MEAN_INCOME = "V06001", "V06004"
+INCOME_SOURCE = "IBGE, Censo 2022: Rendimento do Responsável pelo Domicílio"
+INCOME_NOTE = "Average monthly income of household heads, in five groups with a fifth of the residents each."
 FIXTURE_TRACT_RESOLUTION = 10
 FIXTURE_FACE_LENGTH_M = 50  # a 100 m block has two faces
 FIXTURE_ROAD_CLASSES = ["residential", "living_street", "tertiary"]
@@ -191,6 +195,30 @@ def goal_progress(residents: pd.DataFrame, city: City) -> dict[str, float]:
         "city_residents": int(in_city["residents_surveyed"].sum()),
         "country_pct": share(residents),
     }
+
+
+def read_incomes(body: bytes, city: City) -> pd.DataFrame:
+    """Households of each tract, and the sum of their heads' monthly incomes in reais.
+
+    IBGE's mean leaves out heads without an income, so the sum is a little too high where there are many.
+    """
+    counts = read_tract_counts(body, [HOUSEHOLD_HEADS, MEAN_INCOME], city.ibge_code)
+    return pd.DataFrame(
+        {
+            "tract_id": counts["CD_SETOR"],
+            "households": counts[HOUSEHOLD_HEADS],
+            "income_sum": counts[HOUSEHOLD_HEADS] * counts[MEAN_INCOME],
+        }
+    )
+
+
+def add_incomes(tracts: gpd.GeoDataFrame, incomes: pd.DataFrame | None) -> gpd.GeoDataFrame:
+    if incomes is None:
+        return tracts.assign(households=np.nan, income_sum=np.nan)
+    merged = tracts.merge(incomes, on="tract_id", how="left", validate="one_to_one")
+    if merged["income_sum"].notna().sum() == 0:
+        raise ValueError("IBGE tract geometries and income table share no tract codes")
+    return merged
 
 
 def census_areas(tracts: pd.DataFrame) -> pd.Series:
@@ -497,8 +525,12 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
             note=f"Share of residents with {min_trees} or more trees on their side of the block.",
         )
         record(["population_density"], census, source="IBGE, Censo 2022: Agregados por Setores Censitários")
+        incomes = attempt("IBGE income", lambda: read_incomes(download(session, sources["ibge_income"]), city))
+        tracts = add_incomes(tracts, incomes)
+        if incomes is not None:
+            record(["income_tier"], census, source=INCOME_SOURCE, note=INCOME_NOTE)
     else:
-        tracts = fixture_tracts(city, boundary, layers.get("roads"))
+        tracts = add_incomes(fixture_tracts(city, boundary, layers.get("roads")), None)
         record(
             ["street_arborization_pct"],
             {"source": "Sample data (not real measurements)", "url": census_url},

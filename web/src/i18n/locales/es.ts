@@ -9,6 +9,7 @@ export const es: Messages = {
   reload: "Recargar",
   range: (from, to) => `${from} a ${to}`,
   ofHundred: (score) => `${score} de 100`,
+  ofFive: (group) => `${group} de 5`,
   cityMean: "Media de la ciudad",
   wholeView: "Área visible en el mapa",
   sampleWarning: "Datos de ejemplo, no son mediciones reales",
@@ -46,6 +47,7 @@ export const es: Messages = {
     uhi_anomaly_delta_t: "Temp. de la superficie vs. media",
     lst_celsius: "Temp. de la superficie",
     priority_planting_score: "Prioridad de plantación",
+    income_tier: "Nivel de ingresos (1 a 5)",
   },
 
   layers: {
@@ -53,6 +55,7 @@ export const es: Messages = {
     canopy: { label: "Cobertura arbórea", description: "Área con vegetación verde y densa (NDVI)" },
     heat: { label: "Isla de calor", description: "Temperatura de la superficie comparada con la media de la ciudad" },
     bivariate: { label: "Cobertura y calor", description: "Ambas medidas divididas en tres niveles (bajo, medio y alto) en el área habitada" },
+    incomeHeat: { label: "Ingresos y calor", description: "Niveles de ingresos y temperatura de la superficie, cada uno en tres rangos" },
     priority: { label: "Prioridad de plantación", description: "Los lugares calurosos, poblados y con pocos árboles puntúan más" },
     trees: { label: "Árboles mapeados", description: "Árboles individuales registrados en OpenStreetMap" },
   },
@@ -87,10 +90,16 @@ export const es: Messages = {
     hotter: "más calor",
     right: "Hacia la derecha:",
     leafier: "más árboles",
+    richer: "más ingresos",
     shares: "Proporción de los hexágonos incluidos en las estadísticas",
     hotBare: "Caluroso, poca vegetación",
     coolLeafy: "Fresco, arbolado",
     hotLeafy: "Caluroso, arbolado",
+    hotShare: "Calurosos, por ingresos:",
+    hotShares: "Proporción de los hexágonos de cada nivel de ingresos, entre los incluidos en las estadísticas, que están en la fila de arriba",
+    lowIncome: "Bajos",
+    middleIncome: "Medios",
+    highIncome: "Altos",
   },
 
   heat: {
@@ -150,6 +159,24 @@ export const es: Messages = {
     missing: (residents) => `Para alcanzarla, unos ${residents} habitantes más tendrían que tener esos árboles cerca.`,
     reached: "La ciudad ya la alcanzó.",
     source: "Leer el plan nacional",
+  },
+
+  income: {
+    title: "Árboles y calor según los ingresos",
+    finding: (lowest, highest, trees) =>
+      `Donde los ingresos son menores, el ${lowest} de los habitantes tiene ${trees} o más árboles en el entorno de su vivienda. Donde son mayores, el ${highest}.`,
+    group: (group) => `Nivel de ingresos ${group}`,
+    averageIncome: "Ingreso mensual medio de los responsables del hogar",
+    reais: (amount) => `R$\u00a0${amount}`,
+    nearTrees: (trees) => `Habitantes con ${trees} o más árboles en el entorno de su vivienda`,
+    canopy: "Cobertura arbórea donde viven",
+    heat: "Temp. de la superficie donde viven vs. media (°C)",
+    hottest: {
+      lowest: "La superficie está más caliente donde los ingresos son menores.",
+      middle: "La superficie está más caliente donde los ingresos son intermedios, no donde son menores.",
+      highest: "La superficie está más caliente donde los ingresos son mayores.",
+    },
+    note: "Cada nivel reúne los lugares donde vive una quinta parte de la población. Se comparan lugares: un hogar pobre en una zona rica cuenta en el nivel de la zona.",
   },
 
   priorities: {
@@ -265,6 +292,8 @@ export const es: Messages = {
       title: "Cómo leer las cifras con cuidado",
       goal: (trees, target) =>
         `**Meta nacional:** cuenta a los habitantes con al menos ${trees} árboles en el frente de manzana donde viven, según el censo de 2022. La capa de arbolado de las calles cuenta los frentes de manzana con al menos un árbol, por eso muestra números mayores. La meta del ${target}% es para el país en su conjunto, no para cada ciudad.`,
+      income:
+        "**Niveles de ingresos:** cada hexágono tiene el ingreso medio de los responsables del hogar en el censo de 2022, y los hexágonos de la ciudad se ordenan en cinco niveles. Comparan lugares de una misma ciudad, no personas, y el mismo nivel puede representar otros ingresos en otra ciudad. Las zonas de bajos ingresos en la periferia pueden tener mucha cobertura arbórea cerca y, aun así, pocos árboles en las calles.",
       cities:
         "**Entre ciudades:** el calor es relativo a la media de cada ciudad, y la prioridad, al hexágono de mayor puntuación de esa ciudad. Ninguno de los dos dice qué ciudad es más calurosa o necesita más árboles. Las imágenes de satélite también pueden ser de meses distintos.",
       correlation:
@@ -293,6 +322,7 @@ export const es: Messages = {
     treesMissing: "Falta la mayoría de los árboles de la ciudad.",
     blockFaces: "Proporción de frentes de manzana con al menos un árbol.",
     residentsNearTrees: "Proporción de habitantes con # o más árboles en el frente de manzana donde viven.",
+    incomeGroups: "Ingreso mensual medio de los responsables del hogar, en cinco niveles con una quinta parte de los habitantes cada uno.",
     canopyThreshold: "Proporción del área con NDVI igual o superior a #.",
     medianImages: "Mediana de # imágenes de la estación seca.",
     surfaceNotAir: "Temperatura de la superficie, no del aire.",

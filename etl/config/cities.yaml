@@ -6,6 +6,7 @@ sources:
   ibge_tracts: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/malha_com_atributos/setores/gpkg/UF/{uf}/{uf}_setores_CD2022.gpkg"
   ibge_block_faces: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios_Caracteristicas_urbanisticas_do_entorno_dos_domicilios/Agregados_por_Setor_csv/Agregados_por_setores_entorno_faces_BR.zip"
   ibge_residents: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios_Caracteristicas_urbanisticas_do_entorno_dos_domicilios/Agregados_por_Setor_csv/Agregados_por_setores_entorno_moradores_BR.zip"
+  ibge_income: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios_Rendimento_do_Responsavel/Agregados_por_setores_renda_responsavel_BR_20260508_csv.zip"
   ibge_street_dictionary: "https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios_Caracteristicas_urbanisticas_do_entorno_dos_domicilios/dicionarios_de_dados_entorno.zip"
   overture_bucket: "overturemaps-us-west-2"
   overture_region: "us-west-2"
@@ -34,6 +35,9 @@ climate: { first_year: 2016, last_year: 2025 }
 
 # A cell with fewer block faces than this gets null, not an unstable percentage.
 min_block_faces: 3
+
+# A cell with fewer households than this gets no income group: too few people live there to rank it.
+min_income_households: 10
 
 # Brazil's National Urban Tree Plan (PlaNAU), target 7.1: the share of residents with at least this
 # many trees around their home. It is set for the country, not for each city.

@@ -25,6 +25,9 @@ const BLUE_ORANGE = ["#a4ddff", "#50a6e6", "#3571a7", "#414448", "#a05725", "#e5
 /** Inferno, but from a near neutral: most hexagons score 0 and should recede. */
 const INFERNO = ["#262231", "#57106e", "#8a226a", "#bc3754", "#e45a31", "#f98e09", "#f9cb35", "#fcffa4"].map(hex);
 
+/** Income groups 1 to 5: a single violet, which no layer uses, in steps of even lightness. */
+export const INCOME_COLORS: readonly Rgb[] = ["#5a4d86", "#7263a3", "#9382c6", "#b8a9e4", "#e2daff"].map(hex);
+
 const linear = (min: number, max: number) => (value: number) => (value - min) / (max - min);
 
 export const RAMPS = {
@@ -67,6 +70,17 @@ export const BIVARIATE: readonly Rgb[] = [
   ["#de74e5", "#efbbee", "#fcf3ec"],
 ].flatMap((row) => row.map(hex));
 
+/**
+ * The same scale for income and heat: yellow is hot, violet is high income, as in `INCOME_COLORS`.
+ * They stay clear of the heat layer's blue and orange. The strongest yellow marks hot ground where
+ * incomes are low. Every pair is as distinct as in `BIVARIATE`, by the same measure.
+ */
+export const INCOME_HEAT: readonly Rgb[] = [
+  ["#2b2b33", "#453e8d", "#6550e5"],
+  ["#716128", "#858587", "#a8a0f3"],
+  ["#c8a00e", "#d4cf78", "#f9f9f9"],
+].flatMap((row) => row.map(hex));
+
 const third = (value: number, [first, second]: readonly [number, number]) => (value < first ? 0 : value < second ? 1 : 2);
 
 /** 3 x heat third + canopy third. */
@@ -76,6 +90,9 @@ export const bivariateClass = (
   canopyBreaks: readonly [number, number],
   heatBreaks: readonly [number, number],
 ) => 3 * third(heat, heatBreaks) + third(canopy, canopyBreaks);
+
+/** 3 x heat third + income level: groups 1 and 2 are low, 3 is middle, 4 and 5 are high. */
+export const incomeHeatClass = (tier: number, heat: number, heatBreaks: readonly [number, number]) => 3 * third(heat, heatBreaks) + third(tier, [3, 4]);
 
 export const cssColor = (color: Rgb) => `rgb(${color.join(" ")})`;
 export const cssGradient = ({ stops }: Ramp) => `linear-gradient(to right, ${stops.map(cssColor).join(", ")})`;

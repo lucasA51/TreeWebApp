@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 
 from common import (
@@ -182,6 +183,33 @@ def tercile_breaks(cells: pd.DataFrame, min_density: float) -> dict[str, list[fl
     return {metric: values[metric].quantile([1 / 3, 2 / 3]).round(1).tolist() for metric in BIVARIATE_METRICS}
 
 
+def income_groups(cells: pd.DataFrame) -> list[dict[str, Any]]:
+    """What trees and heat are like where each income group lives, at the finest resolution.
+
+    Canopy and heat are averages over residents, not over land: a crowded cell counts for more.
+    """
+    finest = cells[(cells["resolution"] == cells["resolution"].max()) & cells["income_tier"].notna()]
+
+    def average(group: pd.DataFrame, metric: str) -> float | None:
+        known = group[group[metric].notna() & (group["population"] > 0)]
+        return None if known.empty else round(float(np.average(known[metric], weights=known["population"])), 1)
+
+    groups = []
+    for tier, group in finest.groupby("income_tier"):
+        surveyed = group["residents_surveyed"].sum()
+        groups.append(
+            {
+                "tier": int(tier),
+                "income_brl": round(group["income_sum"].sum() / group["households"].sum()),
+                "residents": round(group["population"].sum()),
+                "canopy_cover_pct": average(group, "canopy_cover_pct"),
+                "uhi_anomaly_delta_t": average(group, "uhi_anomaly_delta_t"),
+                "residents_near_trees_pct": round(100 * group["residents_near_trees"].sum() / surveyed, 1) if surveyed else None,
+            }
+        )
+    return groups
+
+
 def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any], min_density: float) -> dict[str, Any]:
     """Column-oriented records: about a third of the size of an array of objects."""
     available = [f for f in METRIC_FIELDS if cells[f].notna().any()]
@@ -190,13 +218,15 @@ def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any],
         raise ValueError(f"Metrics without provenance: {missing}")
     # Metrics with no values yet are left out; the client reads an absent column as all null.
     columns = {
-        field: [None if pd.isna(v) else v for v in cells[field].tolist()] for field in [*IDENTITY_FIELDS, *available]
+        field: [None if pd.isna(v) else int(v) if field == "income_tier" else v for v in cells[field].tolist()]
+        for field in [*IDENTITY_FIELDS, *available]
     }
     return {
         "schema_version": SCHEMA_VERSION,
         "city_id": city.id,
         "available_metrics": available,
         "tercile_breaks": tercile_breaks(cells, min_density),
+        "income_groups": income_groups(cells),
         "provenance": {field: provenance[field] for field in available},
         "context_provenance": {k: v for k, v in provenance.items() if k not in METRIC_FIELDS},
         "columns": columns,

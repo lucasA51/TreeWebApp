@@ -4,6 +4,7 @@ import { MethodologyButton } from "@/components/layout/Methodology";
 import { LayerList } from "@/components/map/LayerPanel";
 import { ComparePanel } from "@/components/panels/ComparePanel";
 import { HeatPanel } from "@/components/panels/HeatPanel";
+import { IncomeGroups } from "@/components/panels/IncomeGroups";
 import { PanelPlaceholder } from "@/components/panels/PanelPlaceholder";
 import { PrioritiesPanel } from "@/components/panels/PrioritiesPanel";
 import { TreeGoal } from "@/components/panels/TreeGoal";
@@ -54,7 +55,13 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
         </>
       );
     case "compare":
-      return cityData ? <ComparePanel /> : placeholder;
+      if (!cityData) return placeholder;
+      return (
+        <>
+          <ComparePanel />
+          <IncomeGroups />
+        </>
+      );
     case "climate":
       if (climate) return <SeasonalClimate climate={climate} />;
       // The climate loads after the rest, so it can still be on its way.
