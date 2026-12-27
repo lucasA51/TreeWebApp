@@ -31,6 +31,9 @@ const shaderOpacity = (opacity: number) => opacity ** 2.2;
 
 const MAX_ZOOM = 18;
 const FOCUS_MAX_ZOOM = 14;
+const STREET_MAX_ZOOM = 15.5;
+const STREET_CARD_HEIGHT = 180; // pixels at the top that the card of a found street covers
+const STREET_MIN_HEIGHT = 120; // pixels left for the street itself, in a short window
 const FOCUS_MARGIN = 24; // pixels around a place that the map moves to
 const MARGIN_DEG = 0.4; // the basemap ends this far beyond a city's bbox: CONTEXT_PADDING_DEG in 01_fetch_sources.py
 
@@ -81,6 +84,16 @@ function labelControls(map: MapLibreMap, { map: text }: Messages) {
   }
 }
 
+/** A pin on the busiest hexagon of the street. Neutral, like every mark that is not a measurement. */
+function streetPin([lng, lat]: LngLat): Marker {
+  const element = document.createElement("div");
+  element.className = "pointer-events-none";
+  element.dataset.testid = "street-pin";
+  element.innerHTML =
+    '<svg aria-hidden="true" width="28" height="36" viewBox="0 0 28 36"><path d="M14 1.5C7 1.5 1.5 7 1.5 14c0 8.5 12.5 20 12.5 20s12.5-11.5 12.5-20C26.5 7 21 1.5 14 1.5Z" fill="#f2f5f7" stroke="#0c1014" stroke-width="2"/><circle cx="14" cy="14" r="4.5" fill="#0c1014"/></svg>';
+  return new Marker({ element, anchor: "bottom" }).setLngLat([lng, lat]);
+}
+
 let mapLibreConfigured = false;
 function configureMapLibre() {
   if (mapLibreConfigured) return;
@@ -114,6 +127,12 @@ function stayAround(map: MapLibreMap, { bbox: [west, south, east, north] }: City
   });
 }
 
+/** Note where the map came to rest, for links. */
+function recordCamera(map: MapLibreMap) {
+  const { lng, lat } = map.getCenter();
+  useMapStore.getState().setCamera({ center: [lng, lat], zoom: map.getZoom() });
+}
+
 /** Tell the statistics what the map shows. */
 function measureView(map: MapLibreMap, grid: GridLevel[]) {
   const level = gridLevelAt(grid, map.getZoom());
@@ -133,8 +152,8 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   /** The city whose tiles the map holds. It lags behind `city` until the effect below has run. */
   const shownCityRef = useRef<string | null>(null);
   const travelingRef = useRef(false);
-  const [first] = useState({ city, clearance });
-  const [level, setLevel] = useState(() => gridLevelAt(grid, city.zoom));
+  const [first] = useState(() => ({ city, clearance, camera: useMapStore.getState().camera ?? city }));
+  const [level, setLevel] = useState(() => gridLevelAt(grid, first.camera.zoom));
   const [tileCells, setTileCells] = useState<ReadonlySet<string>>(() => new Set());
 
   const { t } = useI18n();
@@ -146,6 +165,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   const hoveredId = useMapStore((state) => state.hoveredId);
   const neighborhoodId = useMapStore((state) => state.neighborhoodId);
   const pins = useMapStore((state) => state.pins);
+  const street = useMapStore((state) => state.street);
   const focus = useMapStore((state) => state.focus);
 
   useEffect(() => {
@@ -155,8 +175,8 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     const map = new MapLibreMap({
       container: containerRef.current,
       style: buildMapStyle(first.city.id, grid),
-      center: first.city.center,
-      zoom: first.city.zoom,
+      center: [...first.camera.center],
+      zoom: first.camera.zoom,
       maxZoom: MAX_ZOOM,
       pixelRatio: Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO),
       attributionControl: { compact: true },
@@ -220,7 +240,10 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
       setHovered(id, "map"); // touch screens have no hover
       if (id) toggleSelected(id);
     });
-    map.on("moveend", collectCells);
+    map.on("moveend", () => {
+      collectCells();
+      if (!travelingRef.current) recordCamera(map);
+    });
     map.on("error", ({ error }) => {
       console.error(error);
       setError("map");
@@ -260,6 +283,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
       travelingRef.current = false;
       stayAround(map, city);
       measureView(map, grid);
+      recordCamera(map);
     };
     // With reduced motion the camera has already jumped there.
     if (map.isMoving()) map.once("moveend", arrive);
@@ -298,6 +322,12 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
     return () => markers.forEach((marker) => marker.remove());
   }, [neighborhoods]);
 
+  useEffect(() => {
+    if (!mapRef.current || !street) return;
+    const marker = streetPin(street.points[0]!).addTo(mapRef.current);
+    return () => void marker.remove();
+  }, [street]);
+
   /** One line around each group of selected cells. They stay on the map at every zoom, whichever size they were picked at. */
   const selection = useMemo(() => {
     const ids = [...selectedIds];
@@ -307,9 +337,17 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   useEffect(() => {
     if (!focus) return;
     // Wait a frame: opening the map from a full-screen list also resizes it.
-    const frame = requestAnimationFrame(() =>
-      mapRef.current?.fitBounds(focus.bounds, { padding: FOCUS_MARGIN, maxZoom: FOCUS_MAX_ZOOM }),
-    );
+    const frame = requestAnimationFrame(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const { top = 0, bottom = 0 } = map.getPadding();
+      const spare = map.getContainer().clientHeight - top - bottom - 2 * FOCUS_MARGIN - STREET_MIN_HEIGHT;
+      const card = focus.isStreet ? Math.max(0, Math.min(STREET_CARD_HEIGHT, spare)) : 0;
+      map.fitBounds(focus.bounds, {
+        padding: { top: FOCUS_MARGIN + card, right: FOCUS_MARGIN, bottom: FOCUS_MARGIN, left: FOCUS_MARGIN },
+        maxZoom: focus.isStreet ? STREET_MAX_ZOOM : FOCUS_MAX_ZOOM,
+      });
+    });
     return () => cancelAnimationFrame(frame);
   }, [focus]);
 

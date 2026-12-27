@@ -22,6 +22,7 @@ from pmtiles.reader import MmapSource, Reader, all_tiles
 import climate
 import common
 import imagery
+import streets
 
 fetch = importlib.import_module("01_fetch_sources")
 build = importlib.import_module("02_build_h3_grid")
@@ -390,6 +391,76 @@ def test_small_ponds_wait_until_they_are_more_than_a_speck():
 
 
 # --- Sample data ---
+
+
+ADDRESS_HEADER = "NOM_TIPO_SEGLOGR;NOM_TITULO_SEGLOGR;NOM_SEGLOGR;DSC_LOCALIDADE;LATITUDE;LONGITUDE;NV_GEO_COORD"
+
+
+def test_addresses_are_counted_per_point_without_unnamed_or_unlocated_ones():
+    rows = [
+        "RUA;SAO;JOAO;CENTRO;-2.530011;-44.300049;1",
+        "RUA;SAO;JOAO;CENTRO;-2.530012;-44.300012;2",
+        "RUA;SAO;JOAO;CENTRO;-2.530012;-44.300012;6",  # located only to its census tract
+        "RUA;;SEM DENOMINACAO 4;CENTRO;-2.53;-44.3;1",
+    ]
+    points = streets.read_addresses(zipped({"1.csv": "\n".join([ADDRESS_HEADER, *rows]).encode()}))
+    assert points.to_dict("records") == [{"name": "RUA SAO JOAO", "place": "CENTRO", "lat": -2.53, "lng": -44.3, "addresses": 2}]
+
+
+def test_street_names_get_their_accents_and_capitals_back():
+    spelling = streets.Spelling(["Rua São João", "Avenida João Pessoa", "Ponta d'Areia", "RODOVIA JOAO", "BR-135", "Rua da Paz"])
+    expected = {
+        "TRAVESSA JOAO DA SILVA": "Travessa João da Silva",
+        "PONTA DAREIA": "Ponta d'Areia",
+        "RODOVIA BR 135": "Rodovia BR 135",
+        "2A TRAVESSA SAO PEDRO II": "2ª Travessa São Pedro II",
+        "RUA MARIZ E BARROS": "Rua Mariz e Barros",
+        "RUA E 5": "Rua E 5",
+        "RUA E": "Rua E",
+        "RUA 2A": "Rua 2A",
+    }
+    assert {name: spelling.readable(name) for name in expected} == expected
+
+
+def test_streets_are_split_by_neighborhood_and_by_distance():
+    def at(name, place, lat, lng, addresses):
+        return {"name": name, "place": place, "lat": lat, "lng": lng, "addresses": addresses}
+
+    points = pd.DataFrame(
+        [
+            at("RUA A", "CENTRO", -2.53, -44.3, 9),
+            at("RUA A", "CENTR0", -2.53, -44.3, 1),  # a typing error joins the neighborhood that most wrote there
+            at("RUA A", "CENTRO", -2.53, -44.29, 3),  # the next hexagons of the same street
+            at("RUA A", "CENTRO", -2.7, -44.3, 5),  # a namesake far away
+            at("RUA A", "TURU", -2.5, -44.25, 20),
+            at("RUA B", "TURU", -2.5, -44.25, 1),
+        ]
+    )
+    payload = streets.streets_payload(streets.index_streets(points, 9), streets.Spelling([]))
+    assert payload["places"] == ["Turu", "Centro"]
+    assert payload["columns"] == {
+        "name": ["Rua A", "Rua A", "Rua A", "Rua B"],
+        "place": [0, 1, 1, 0],
+        "points": [[-442500, -25000], [-443000, -25300, 100, 0], [-443000, -27000], [-442500, -25000]],
+    }
+
+
+@CITIES
+def test_streets_file_is_consistent(city):
+    exported = common.read_json(city.web_dir / f"{city.id}_streets.json")
+    columns, step = exported["columns"], 10 ** -exported["precision"]
+    assert len(columns["name"]) == len(columns["place"]) == len(columns["points"]) > 1000
+    assert set(columns["place"]) == set(range(len(exported["places"])))
+    west, south, east, north = city.bbox
+    for points in columns["points"]:
+        track = np.array(points).reshape(-1, 2).cumsum(axis=0) * step
+        assert (track > [west - 0.1, south - 0.1]).all() and (track < [east + 0.1, north + 0.1]).all()
+    # Nearly every address stands in a hexagon that the metrics know.
+    metrics = common.read_json(city.web_dir / f"{city.id}_metrics.json")
+    assert metrics["context_provenance"]["streets"] == exported["provenance"]
+    known, finest = set(metrics["columns"]["h3_index"]), max(metrics["columns"]["resolution"])
+    first = [h3.latlng_to_cell(p[1] * step, p[0] * step, finest) in known for p in columns["points"]]
+    assert np.mean(first) > 0.99
 
 
 @CITIES

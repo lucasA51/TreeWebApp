@@ -1,3 +1,4 @@
+import { decodeStreets, type StreetIndex } from "@/lib/streets";
 import { noteFetch } from "@/service-worker/register";
 import type {
   CityIndex,
@@ -8,6 +9,7 @@ import type {
   MetricsFile,
   NeighborhoodsFile,
   NeighborhoodSummary,
+  StreetsFile,
 } from "@/types/spatial";
 
 /** Set NEXT_PUBLIC_DATA_BASE_URL to serve the data from another origin, such as an R2 bucket. */
@@ -40,7 +42,7 @@ export function cityFileUrl(cityId: string, file: string): string {
   return new URL(`${DATA_BASE_URL}/${cityId}/${cityId}_${file}`, window.location.href).href;
 }
 
-async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
+async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   noteFetch(url);
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`${url} returned ${response.status}`);
@@ -61,6 +63,20 @@ export async function loadCityData(cityId: string, signal: AbortSignal): Promise
     neighborhoods: neighborhoods.neighborhoods.toSorted((a, b) => a.name.localeCompare(b.name, "pt-BR")),
     finestResolution: neighborhoods.resolution,
   };
+}
+
+let streets: { cityId: string; index: Promise<StreetIndex> } | null = null;
+
+/** The streets of a city, for the search. Kept for as long as the city is the last one asked for. */
+export function loadStreets(cityId: string): Promise<StreetIndex> {
+  if (streets?.cityId === cityId) return streets.index;
+  const index = fetchJson<StreetsFile>(cityFileUrl(cityId, "streets.json")).then(decodeStreets);
+  const request = { cityId, index };
+  streets = request;
+  index.catch(() => {
+    if (streets === request) streets = null; // so that the next attempt asks again
+  });
+  return index;
 }
 
 export function loadClimate(cityId: string, signal: AbortSignal): Promise<ClimateSeries> {

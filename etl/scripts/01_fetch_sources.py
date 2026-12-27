@@ -4,6 +4,7 @@
   tracts.parquet    block faces per tract  IBGE Censo 2022 -> deterministic sample data
                     population and income  IBGE Censo 2022
   tree_goal.json    residents near trees   IBGE Censo 2022, city and Brazil
+  addresses.parquet addresses per street   IBGE Censo 2022 (streets.py)
   trees.parquet     mapped single trees    OpenStreetMap by Overpass -> by Overture
   places / roads / water / parks.parquet   Overture Maps (OpenStreetMap)
   climate.json      monthly climate         Open-Meteo archive (climate.py)
@@ -43,7 +44,8 @@ from urllib3.util.retry import Retry
 
 import climate
 import imagery
-from common import WGS84, City, SourceUnavailable, fold, load_config, log, parse_args, read_json, select_cities, write_json
+import streets
+from common import WGS84, City, SourceUnavailable, fold, load_config, log, parse_args, read_json, select_cities, slugify, write_json
 
 CONTEXT_PADDING_DEG = 0.4  # basemap context drawn around the city. The map stops here too: MARGIN_DEG in MapView.tsx
 # Columns of IBGE's income table: household heads, and the mean monthly income of those with any.
@@ -429,8 +431,7 @@ def lost_metrics(city: City, provenance: dict[str, dict[str, Any]]) -> list[str]
         return []
     exported = read_json(path)
     published = dict(exported["provenance"])
-    if climate_source := exported["context_provenance"].get("climate"):
-        published["climate"] = climate_source
+    published |= {name: source for name, source in exported["context_provenance"].items() if name in ("climate", "streets")}
     return [
         metric
         for metric, source in published.items()
@@ -540,6 +541,13 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
         )
     layers["tracts"] = tracts
 
+    url = sources["ibge_addresses"].format(
+        state=f"{city.ibge_code[:2]}_{city.uf}", ibge_code=city.ibge_code, name=slugify(city.municipality).replace("-", "_").upper()
+    )
+    addresses = attempt("IBGE addresses", lambda: streets.read_addresses(download(session, url)))
+    if addresses is not None:
+        record(["streets"], streets.PROVENANCE)
+
     # Satellite composites. Temperature needs the land cover's water mask.
     city.raw_dir.mkdir(parents=True, exist_ok=True)
     options = config["imagery"]
@@ -594,6 +602,8 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
         stale.unlink()
     for stale in ("climate.json", "tree_goal.json"):
         (city.raw_dir / stale).unlink(missing_ok=True)
+    if addresses is not None:
+        addresses.to_parquet(city.raw_dir / "addresses.parquet")
     if progress is not None:
         write_json(city.raw_dir / "tree_goal.json", progress)
     if hourly is not None:

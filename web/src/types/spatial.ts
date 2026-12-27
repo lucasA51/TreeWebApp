@@ -106,6 +106,21 @@ export interface NeighborhoodsFile {
   neighborhoods: NeighborhoodSummary[];
 }
 
+/** <city>_streets.json: one array per field, all in the same street order. */
+export interface StreetsFile {
+  schema_version: 2;
+  city_id: string;
+  provenance: Provenance;
+  precision: number; // decimals of a degree in one step of `points`
+  places: string[]; // neighborhoods, as the census addresses give them
+  columns: {
+    name: string[];
+    place: number[]; // position in `places`
+    /** Steps east and north in turn: from 0, 0 to an address in one hexagon of the street, then on to the next one. */
+    points: number[][];
+  };
+}
+
 /** Each value describes one month. "max" is the mean of that month's daily maxima. */
 export interface ClimateValues {
   temperature_c: number;
