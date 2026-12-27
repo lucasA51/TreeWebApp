@@ -78,7 +78,8 @@ export interface NeighborhoodSummary {
   canopy_cover_pct: number | null;
   uhi_anomaly_delta_t: number | null;
   street_arborization_pct: number | null; // over all block faces of the neighborhood
-  arborization_gap_pct: number | null; // points below arborization_target_pct, or 0
+  residents_near_trees_pct: number | null; // residents with enough trees around their home for the national goal
+  tree_goal_gap_pct: number | null; // points below the goal's target_pct, or 0
   priority_planting_score: number | null;
   top_priority_cells: string[]; // highest first
 }
@@ -88,7 +89,8 @@ export interface NeighborhoodsFile {
   schema_version: 2;
   city_id: string;
   resolution: H3CellMetrics["resolution"];
-  arborization_target_pct: number;
+  /** Null with sample data. The client reads the same figures for every city from cities.json. */
+  tree_goal: { city_pct: number; city_residents: number; country_pct: number } | null;
   neighborhoods: NeighborhoodSummary[];
 }
 
@@ -119,9 +121,20 @@ export interface GridLevel {
   max_zoom: number;
 }
 
+/** Brazil's goal for trees near homes, and how far the country and each city are. */
+export interface TreeGoalProgress {
+  target_pct: number; // of residents with at least min_trees around their home
+  min_trees: number;
+  year: number;
+  url: string;
+  country_pct: number | null;
+  cities: Record<string, { pct: number; residents: number }>;
+}
+
 /** cities.json, generated from etl/config/cities.yaml. */
 export interface CityIndex {
   default_city: string;
   grid: GridLevel[];
+  tree_goal?: TreeGoalProgress; // absent from a copy stored for offline use before the goal was added
   cities: CityConfig[];
 }

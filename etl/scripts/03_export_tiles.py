@@ -6,7 +6,7 @@
   <city>/<city>_trees.pmtiles       individual OpenStreetMap trees; layer trees
   <city>/<city>_climate_series.json monthly climate history and averages
   <city>/<city>_metrics.json        columnar H3CellMetrics plus provenance
-  <city>/<city>_neighborhoods.json  averages, tree gap and top priority cells per neighborhood
+  <city>/<city>_neighborhoods.json  averages, goal gap and top priority cells per neighborhood
 
 Usage: python etl/scripts/03_export_tiles.py [--city ID]
 """
@@ -41,6 +41,7 @@ SCHEMA_VERSION = 2
 METRICS_BUDGET_BYTES = 600_000  # gzipped, per city
 BASEMAP_MAX_ZOOM = 13
 TREES_ZOOMS = (11, 14)  # thinned at the lower zooms, complete at the last
+MIN_RESIDENTS = 10  # surveyed in a neighborhood, for a share of them to mean something
 TOP_CELLS = 3  # top priority cells listed per neighborhood
 BIVARIATE_METRICS = ("canopy_cover_pct", "uhi_anomaly_delta_t")
 
@@ -206,12 +207,15 @@ def neighborhood_rollups(cells: pd.DataFrame, target_pct: float) -> list[dict[st
     """Summarize the finest cells of each neighborhood. An average is null when none of them has a value.
 
     Street arborization is weighted by block faces, so it equals the share over all of its faces.
+    Residents near trees are weighted by residents in the same way, and the gap is to the national goal.
     The other averages count every cell equally: H3 cells of one resolution have nearly the same area.
     """
     finest = cells[cells["resolution"] == cells["resolution"].max()]
     groups = finest.assign(tree_faces=finest["street_arborization_pct"] * finest["block_faces"]).groupby("neighborhood_id")
     faces = groups["block_faces"].sum()
     trees = groups["tree_faces"].sum() / faces.where(faces > 0)
+    residents = groups["residents_surveyed"].sum()
+    near_trees = 100 * groups["residents_near_trees"].sum() / residents.where(residents >= MIN_RESIDENTS)
     rollups = pd.DataFrame(
         {
             "name": groups["neighborhood_name"].first(),
@@ -220,7 +224,8 @@ def neighborhood_rollups(cells: pd.DataFrame, target_pct: float) -> list[dict[st
             "canopy_cover_pct": groups["canopy_cover_pct"].mean().round(1),
             "uhi_anomaly_delta_t": groups["uhi_anomaly_delta_t"].mean().round(1),
             "street_arborization_pct": trees.round(1),
-            "arborization_gap_pct": (target_pct - trees).clip(lower=0).round(1),
+            "residents_near_trees_pct": near_trees.round(1),
+            "tree_goal_gap_pct": (target_pct - near_trees).clip(lower=0).round(1),
             "priority_planting_score": groups["priority_planting_score"].mean().round(1),
         }
     )
@@ -231,12 +236,12 @@ def neighborhood_rollups(cells: pd.DataFrame, target_pct: float) -> list[dict[st
 
 
 def export_neighborhoods(city: City, cells: pd.DataFrame, target_pct: float) -> None:
-    output = city.web_dir / f"{city.id}_neighborhoods.json"
+    output, progress = city.web_dir / f"{city.id}_neighborhoods.json", city.raw_dir / "tree_goal.json"
     payload = {
         "schema_version": SCHEMA_VERSION,
         "city_id": city.id,
         "resolution": int(cells["resolution"].max()),
-        "arborization_target_pct": target_pct,
+        "tree_goal": read_json(progress) if progress.exists() else None,
         "neighborhoods": neighborhood_rollups(cells, target_pct),
     }
     write_json(output, payload, compact=True)
@@ -264,12 +269,23 @@ def export_city(city: City, config: dict[str, Any]) -> None:
         raise SystemExit(f"{metrics.name} is {gzipped} bytes gzipped, over the {METRICS_BUDGET_BYTES} byte budget")
     log.info("%s: %.0f KB, %.0f KB gzipped", metrics.name, metrics.stat().st_size / 1e3, gzipped / 1e3)
 
-    export_neighborhoods(city, cells, config["arborization_target_pct"])
+    export_neighborhoods(city, cells, config["tree_goal"]["target_pct"])
     export_climate(city, provenance)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         for path in filter(None, (export_h3(city, cells, config["grid"], work), export_basemap(city, work), export_trees(city, work))):
             log.info("%s: %.0f KB", path.name, path.stat().st_size / 1e3)
+
+
+def tree_goal(config: dict[str, Any], cities: list[City]) -> dict[str, Any]:
+    """The national goal, and how far the country and each exported city are."""
+    progress = {c.id: read_json(c.web_dir / f"{c.id}_neighborhoods.json").get("tree_goal") for c in cities}
+    progress = {city: values for city, values in progress.items() if values}
+    return {
+        **config["tree_goal"],
+        "country_pct": next((values["country_pct"] for values in progress.values()), None),
+        "cities": {city: {"pct": v["city_pct"], "residents": v["city_residents"]} for city, v in progress.items()},
+    }
 
 
 def export_city_index(config: dict[str, Any]) -> None:
@@ -280,6 +296,7 @@ def export_city_index(config: dict[str, Any]) -> None:
         {
             "default_city": config["default_city"],
             "grid": config["grid"],
+            "tree_goal": tree_goal(config, cities),
             "cities": [
                 {
                     "id": c.id,

@@ -139,6 +139,17 @@ export const pt: Messages = {
       count === 1 ? `Baixar ${total} hexágono selecionado com todas as métricas` : `Baixar os ${total} hexágonos selecionados com todas as métricas`,
   },
 
+  goal: {
+    title: "Meta nacional de arborização",
+    finding: (share, trees, target, year) =>
+      `${share} dos moradores têm ${trees} ou mais árvores no entorno de casa. A meta nacional é chegar a ${target} até ${year}.`,
+    country: "Brasil",
+    mark: (target) => `Meta ${target}`,
+    missing: (residents) => `Para chegar lá, cerca de ${residents} moradores a mais precisariam ter essas árvores por perto.`,
+    reached: "A cidade já chegou lá.",
+    source: "Ler o plano nacional",
+  },
+
   priorities: {
     label: "Prioridades de plantio",
     title: "Onde plantar faz mais diferença",
@@ -168,7 +179,8 @@ export const pt: Messages = {
       population: "Habitantes",
       cell_count: "Hexágonos",
     },
-    gap: (target) => `Pontos percentuais que faltam para atingir ${target}% de faces de quadra com árvores`,
+    nearTrees: (trees) => `Moradores com ${trees} ou mais árvores no entorno de casa`,
+    gap: (target) => `Pontos percentuais que faltam para atingir a meta nacional de ${target}%`,
     asHot: (a, b, canopy) => `Com ${canopy}, a superfície em ${a} é tão quente quanto em ${b}.`,
     hotter: (a, b, degrees, canopy) => `Com ${canopy}, a superfície em ${a} é ${degrees}\u00a0°C mais quente que em ${b}.`,
     cooler: (a, b, degrees, canopy) => `Com ${canopy}, a superfície em ${a} é ${degrees}\u00a0°C mais fria que em ${b}.`,
@@ -249,6 +261,8 @@ export const pt: Messages = {
     },
     care: {
       title: "Como ler os números com cuidado",
+      goal: (trees, target) =>
+        `**Meta nacional:** conta os moradores com pelo menos ${trees} árvores na face de quadra onde moram, segundo o Censo 2022. A camada de arborização das ruas conta as faces de quadra com pelo menos uma árvore, por isso mostra números maiores. A meta de ${target}% vale para o país como um todo, não para cada cidade.`,
       cities:
         "**Entre cidades:** o calor é relativo à média de cada cidade, e a prioridade, ao hexágono de maior pontuação daquela cidade. Nenhum dos dois diz qual cidade é mais quente ou precisa mais de árvores. As imagens de satélite também podem ser de meses diferentes.",
       correlation:
@@ -276,6 +290,7 @@ export const pt: Messages = {
     onlyMappedTrees: "Apenas árvores mapeadas por voluntários.",
     treesMissing: "A maioria das árvores da cidade não aparece.",
     blockFaces: "Proporção de faces de quadra com pelo menos uma árvore.",
+    residentsNearTrees: "Proporção de moradores com # ou mais árvores na face de quadra onde moram.",
     canopyThreshold: "Proporção da área com NDVI igual ou superior a #.",
     medianImages: "Mediana de # imagens da estação seca.",
     surfaceNotAir: "Temperatura da superfície, não do ar.",

@@ -96,6 +96,14 @@ def population(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, boundary: gpd.G
     return pd.DataFrame({"population": people, "population_density": people / area_km2})
 
 
+def residents_near_trees(grid: gpd.GeoDataFrame, tracts: gpd.GeoDataFrame, epsg: int) -> pd.DataFrame:
+    """Residents surveyed about their street, and those of them near enough trees for the national goal."""
+    columns = ["residents_surveyed", "residents_near_trees"]
+    if tracts["residents_surveyed"].isna().all():
+        return pd.DataFrame(np.nan, index=grid.index, columns=columns)
+    return spread_counts(grid, tracts, columns, epsg)
+
+
 def count_trees(grid: gpd.GeoDataFrame, trees: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame, resolution: int) -> pd.Series:
     """Mapped trees per cell. Null everywhere if the city has none, because that means "not mapped"."""
     inside = trees[trees.within(boundary.union_all())]
@@ -217,6 +225,7 @@ def build_city(city: City, config: dict[str, Any]) -> None:
         grid["neighborhood_id"] = grid["neighborhood_name"].map(slugify)
         grid = grid.join(street_arborization(grid, tracts, city.epsg, config["min_block_faces"]))
         grid = grid.join(population(grid, tracts, boundary, city.epsg))
+        grid = grid.join(residents_near_trees(grid, tracts, city.epsg))
         if trees is not None:
             grid["tree_count_osm"] = count_trees(grid, trees, boundary, resolution)
         grid = grid.join(pixels.metrics(grid, config["imagery"]["canopy_ndvi_threshold"]))

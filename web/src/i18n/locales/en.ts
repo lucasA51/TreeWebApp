@@ -138,6 +138,17 @@ export const en = {
     selected: (count: number, total: string) => `Download the ${total} selected ${count === 1 ? "hexagon" : "hexagons"} with every metric`,
   },
 
+  goal: {
+    title: "National tree goal",
+    finding: (share: string, trees: string, target: string, year: string) =>
+      `${share} of residents have ${trees} or more trees around their home. The national goal is ${target} by ${year}.`,
+    country: "Brazil",
+    mark: (target: string) => `Goal ${target}`,
+    missing: (residents: string) => `To get there, about ${residents} more residents would need them.`,
+    reached: "The city is already there.",
+    source: "Read the national plan",
+  },
+
   priorities: {
     label: "Planting priorities",
     title: "Where planting matters most",
@@ -167,7 +178,8 @@ export const en = {
       population: "Residents",
       cell_count: "Hexagons",
     },
-    gap: (target: string) => `Points short of ${target}% with trees`,
+    nearTrees: (trees: string) => `Residents with ${trees} or more trees around their home`,
+    gap: (target: string) => `Points short of the national goal of ${target}%`,
     asHot: (a: string, b: string, canopy: string) => `The ground in ${a} is as hot as in ${b}, with ${canopy}.`,
     hotter: (a: string, b: string, degrees: string, canopy: string) =>
       `The ground in ${a} is ${degrees}\u00a0°C hotter than in ${b}, with ${canopy}.`,
@@ -249,6 +261,8 @@ export const en = {
     },
     care: {
       title: "Reading the numbers with care",
+      goal: (trees: string, target: string) =>
+        `**National goal:** it counts residents with at least ${trees} trees on their side of the block, in the 2022 census. The street arborization layer counts block faces with at least one tree, so its numbers are higher. The ${target}% is a goal for the whole country, not for each city.`,
       cities:
         "**Between cities:** heat is relative to each city’s own mean and priority to its own top hexagon, so neither says which city is hotter or needs trees more. The satellite images can also be from different months.",
       correlation:
@@ -280,6 +294,7 @@ export const en = {
     onlyMappedTrees: "Only trees that volunteers have mapped.",
     treesMissing: "Most of the city's trees are missing.",
     blockFaces: "Share of block faces with at least one tree.",
+    residentsNearTrees: "Share of residents with # or more trees on their side of the block.",
     canopyThreshold: "Share of land with NDVI of # or more.",
     medianImages: "Dry-season median of # images.",
     surfaceNotAir: "Ground surface temperature, not air temperature.",

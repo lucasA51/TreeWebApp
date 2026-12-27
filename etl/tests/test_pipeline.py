@@ -69,6 +69,32 @@ def test_dictionary_uses_only_the_block_face_sheet():
     assert rows == [("V00001", "Arborização: não existe")]
 
 
+RESIDENT_ROWS = [
+    ("V05229", "[MORADORES][DOMICÍLIOS EM FACE COM RAMPA PARA CADEIRANTE - SALTADO]"),
+    ("V05230", "[MORADORES][DOMICÍLIOS EM FACE COM ARBORIZAÇÃO - SEM ÁRVORES]"),
+    ("V05231", "[MORADORES][DOMICÍLIOS EM FACE COM ARBORIZAÇÃO - DE 1 A 2 ÁRVORES]"),
+    ("V05232", "[MORADORES][DOMICÍLIOS EM FACE COM ARBORIZAÇÃO - DE 3 A 4 ÁRVORES]"),
+    ("V05233", "[MORADORES][DOMICÍLIOS EM FACE COM ARBORIZAÇÃO - 5 OU MAIS ÁRVORES]"),
+    ("V05234", "[MORADORES][DOMICÍLIOS EM FACE COM ARBORIZAÇÃO - SALTADO]"),
+]
+
+
+def test_resident_variables_start_at_the_goals_number_of_trees():
+    everyone = ["V05230", "V05231", "V05232", "V05233", "V05234"]
+    assert fetch.resident_variables(RESIDENT_ROWS, 3) == (["V05232", "V05233"], everyone)
+    with pytest.raises(ValueError):
+        fetch.resident_variables(RESIDENT_ROWS, 4)  # the class of 3 to 4 trees cannot be split
+    with pytest.raises(ValueError):
+        fetch.resident_variables(RESIDENT_ROWS[:-1], 3)
+
+
+def test_goal_progress_counts_residents_not_tracts():
+    city = CONFIG["cities"][0]
+    csv = f"CD_SETOR;NONE;FEW;MANY\n{city.ibge_code}001;90;0;10\n{city.ibge_code}002;0;0;900\n{city.ibge_code}003;X;X;X\n9999999001;0;1000;0\n"
+    residents = fetch.read_residents(zipped({"m.csv": csv.encode("latin-1")}), ["MANY"], ["NONE", "FEW", "MANY"])
+    assert fetch.goal_progress(residents, city) == {"city_pct": 91.0, "city_residents": 1000, "country_pct": 45.5}
+
+
 def test_block_faces_filters_the_city_and_keeps_suppressed_tracts_unknown():
     city = CONFIG["cities"][0]
     csv = f"CD_SETOR;V1;V2;V3\n{city.ibge_code}001;2;3;5\n{city.ibge_code}002;X;3;5\n9999999001;1;1;1\n"
@@ -149,6 +175,8 @@ def test_neighborhood_rollups():
             "street_arborization_pct": [99.0, 80.0, 20.0, None, None],
             "block_faces": [9.0, 10.0, 30.0, None, None],
             "population": [1.0, 100.0, 50.4, 0.0, None],
+            "residents_surveyed": [999.0, 100.0, 300.0, 0.0, 4.0],
+            "residents_near_trees": [999.0, 70.0, 30.0, 0.0, 4.0],
             "canopy_cover_pct": [99.0, 10.0, 20.0, 60.0, None],
             "uhi_anomaly_delta_t": [9.0, 4.0, 5.0, None, None],
             "priority_planting_score": [99.0, 5.0, 40.0, 0.0, None],
@@ -156,9 +184,10 @@ def test_neighborhood_rollups():
     )
     a, b = export.neighborhood_rollups(cells, target_pct=65)
     assert (a["cell_count"], a["population"], a["canopy_cover_pct"], a["uhi_anomaly_delta_t"]) == (3, 150, 30.0, 4.5)
-    assert (a["street_arborization_pct"], a["arborization_gap_pct"]) == (35.0, 30.0)  # 14 of 40 faces
+    assert a["street_arborization_pct"] == 35.0  # 14 of 40 faces
+    assert (a["residents_near_trees_pct"], a["tree_goal_gap_pct"]) == (25.0, 40.0)  # 100 of 400 residents
     assert a["top_priority_cells"] == ["a2", "a1"]
-    assert b["population"] is None and b["arborization_gap_pct"] is None and b["top_priority_cells"] == []
+    assert b["population"] is None and b["residents_near_trees_pct"] is None and b["top_priority_cells"] == []
 
 
 # --- Satellite composites ---
@@ -376,6 +405,17 @@ def test_neighborhoods_match_the_metrics(city):
     assert {n["id"] for n in data["neighborhoods"]} == set(finest.values())
     assert sum(n["cell_count"] for n in data["neighborhoods"]) == len(finest)
     assert all(finest[cell] == n["id"] for n in data["neighborhoods"] for cell in n["top_priority_cells"])
+
+
+@CITIES
+def test_neighborhoods_add_up_to_the_citys_goal_progress(city):
+    data = json.loads((city.web_dir / f"{city.id}_neighborhoods.json").read_text(encoding="utf-8"))
+    goal = json.loads((common.WEB_DATA_DIR / "cities.json").read_text(encoding="utf-8"))["tree_goal"]
+    assert {k: goal[k] for k in CONFIG["tree_goal"]} == CONFIG["tree_goal"]
+    assert goal["cities"][city.id] == {"pct": data["tree_goal"]["city_pct"], "residents": data["tree_goal"]["city_residents"]}
+    known = [n for n in data["neighborhoods"] if n["residents_near_trees_pct"] is not None and n["population"]]
+    average = np.average([n["residents_near_trees_pct"] for n in known], weights=[n["population"] for n in known])
+    assert average == pytest.approx(goal["cities"][city.id]["pct"], abs=1)
 
 
 @CITIES

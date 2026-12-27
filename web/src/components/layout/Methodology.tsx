@@ -68,6 +68,7 @@ function Content() {
   const cityData = useMapStore((state) => state.cityData);
   const climate = useMapStore((state) => state.climate);
   const grid = useMapStore((state) => state.cityIndex?.grid) ?? [];
+  const goal = useMapStore((state) => state.cityIndex?.tree_goal);
   if (!city || !cityData) return <p className="py-4 text-sm text-muted">{t.loading}</p>;
   const { metrics } = cityData;
   const sizes = grid.map(({ resolution }) => hexagons.size(significant(getHexagonAreaAvg(resolution, "km2"), 2), integer(resolution)));
@@ -104,7 +105,7 @@ function Content() {
 
       <Section title={care.title}>
         <ul className="list-disc space-y-1 pl-4">
-          {[care.cities, care.correlation, care.canopy].map((text) => (
+          {[...(goal ? [care.goal(integer(goal.min_trees), integer(goal.target_pct))] : []), care.cities, care.correlation, care.canopy].map((text) => (
             <li key={text}>
               <RichText>{text}</RichText>
             </li>
