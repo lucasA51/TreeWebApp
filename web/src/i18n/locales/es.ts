@@ -55,8 +55,8 @@ export const es: Messages = {
     canopy: { label: "Cobertura arbórea", description: "Área con vegetación verde y densa (NDVI)" },
     heat: { label: "Isla de calor", description: "Temperatura de la superficie comparada con la media de la ciudad" },
     bivariate: { label: "Cobertura y calor", description: "Ambas medidas divididas en tres niveles (bajo, medio y alto) en el área habitada" },
+    incomeHeat: { label: "Ingresos y calor", description: "Niveles de ingresos y temperatura de la superficie, cada uno en tres rangos" },
     priority: { label: "Prioridad de plantación", description: "Los lugares calurosos, poblados y con pocos árboles puntúan más" },
-    income: { label: "Ingresos", description: "Lugares en cinco niveles de ingresos del hogar, cada uno con una quinta parte de los habitantes" },
     trees: { label: "Árboles mapeados", description: "Árboles individuales registrados en OpenStreetMap" },
   },
 
@@ -82,18 +82,24 @@ export const es: Messages = {
 
   legend: {
     title: "Leyenda",
-    heatTicks: ["−6 °C o menos", "Media de la ciudad", "+6 °C o más"],
-    incomeTicks: ["Menores", "Medios", "Mayores"],
+    heatLow: "−6 °C o menos",
+    heatHigh: "+6 °C o más",
     leftOut: (value) => `Las barras omiten los hexágonos con valor ${value}.`,
     noData: "Solo contorno: sin datos suficientes",
     up: "Hacia arriba:",
     hotter: "más calor",
     right: "Hacia la derecha:",
     leafier: "más árboles",
+    richer: "más ingresos",
     shares: "Proporción de los hexágonos incluidos en las estadísticas",
     hotBare: "Caluroso, poca vegetación",
     coolLeafy: "Fresco, arbolado",
     hotLeafy: "Caluroso, arbolado",
+    hotShare: "Calurosos, por ingresos:",
+    hotShares: "Proporción de los hexágonos de cada nivel de ingresos, entre los incluidos en las estadísticas, que están en la fila de arriba",
+    lowIncome: "Bajos",
+    middleIncome: "Medios",
+    highIncome: "Altos",
   },
 
   heat: {

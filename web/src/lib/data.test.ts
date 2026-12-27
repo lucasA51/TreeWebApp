@@ -2,7 +2,7 @@ import type { FeatureCollection, Polygon } from "geojson";
 import { latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 import { decodeMetrics, gridLevelAt } from "@/lib/data";
-import { BIVARIATE, bivariateClass, RAMPS, rampColor, rampStep } from "@/components/map/colorScale";
+import { BIVARIATE, bivariateClass, INCOME_HEAT, RAMPS, rampColor, rampStep } from "@/components/map/colorScale";
 import { HEX_LAYERS } from "@/components/map/layers";
 import { exportCells } from "@/lib/exportCells";
 import { pointsInArea } from "@/lib/geometry";
@@ -58,13 +58,14 @@ describe("colors", () => {
     expect([0, 11, 12, 100].map((value) => rampStep(RAMPS.canopy, value, 9))).toEqual([0, 0, 1, 8]);
   });
 
-  it("gives each income group one plain color", () => {
-    const { stops } = RAMPS.income;
-    const income = HEX_LAYERS.find(({ id }) => id === "income")!;
-    const cells = [1, 2, 3, 4, 5].map((income_tier) => ({ income_tier }) as H3CellRecord);
-    expect(cells.map((cell) => income.color(cell, {}))).toEqual(stops);
-    expect(income.classColors).toEqual(stops);
-    expect(cells.map((cell) => income.binOf(cell, {}))).toEqual([0, 1, 2, 3, 4]);
+  it("gives hot, low-income cells the orange corner, and cool, high-income ones the blue corner", () => {
+    const layer = HEX_LAYERS.find(({ id }) => id === "incomeHeat")!;
+    const classOf = (income_tier: number | null, uhi_anomaly_delta_t: number | null) =>
+      layer.classOf({ income_tier, uhi_anomaly_delta_t } as H3CellRecord, { uhi_anomaly_delta_t: [-1, 1] });
+    expect([1, 2, 3, 4, 5].map((tier) => classOf(tier, 5))).toEqual([6, 6, 7, 8, 8]);
+    expect(classOf(5, -5)).toBe(2);
+    expect([classOf(null, 5), classOf(1, null)]).toEqual([null, null]);
+    expect([INCOME_HEAT[6], INCOME_HEAT[2]]).toEqual([[245, 133, 24], [47, 128, 207]]);
   });
 
   it("gives hot and bare cells the magenta corner, and cool and leafy ones the green corner", () => {

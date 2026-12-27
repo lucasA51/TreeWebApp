@@ -1,9 +1,9 @@
 import type { CityData } from "@/lib/data";
-import { BIVARIATE, bivariateClass, RAMPS, rampColor, rampStep, rampSteps, type Ramp, type Rgb } from "@/components/map/colorScale";
+import { BIVARIATE, bivariateClass, INCOME_HEAT, incomeHeatClass, RAMPS, rampColor, rampStep, rampSteps, type Ramp, type Rgb } from "@/components/map/colorScale";
 import type { NamedMetric } from "@/i18n/createI18n";
 import type { H3CellRecord, MetricKey, MetricsFile } from "@/types/spatial";
 
-export type HexLayerId = "arborization" | "canopy" | "heat" | "bivariate" | "priority" | "income";
+export type HexLayerId = "arborization" | "canopy" | "heat" | "bivariate" | "incomeHeat" | "priority";
 export type LayerId = HexLayerId | "trees";
 
 /** Individual trees are drawn from this zoom on. Below it, only the hexagons are. */
@@ -16,13 +16,21 @@ interface LayerInfo {
   metrics: readonly MetricKey[];
 }
 
+/** A 3 x 3 scale of heat, from bottom to top, against another measure, from left to right. */
+export interface Matrix {
+  across: "canopy" | "income";
+  colors: readonly Rgb[]; // by 3 x heat third + the other measure's level
+}
+
+export const isMatrix = (legend: Ramp | Matrix): legend is Matrix => "across" in legend;
+
 export interface HexLayer extends LayerInfo {
   id: HexLayerId;
   metrics: readonly NamedMetric[];
-  legend: Ramp | "bivariate";
+  legend: Ramp | Matrix;
   /** Null where the cell has no value. */
   color: (cell: H3CellRecord, breaks: TercileBreaks) => Rgb | null;
-  /** The same colors in at most nine classes, for marks that cannot each have their own. */
+  /** The same colors in nine classes, for marks that cannot each have their own. */
   classColors: readonly Rgb[];
   classOf: (cell: H3CellRecord, breaks: TercileBreaks) => number | null;
   /** The steps of the legend that cells are counted in. */
@@ -42,7 +50,6 @@ function rampLayer(
   { leftOut }: Pick<HexLayer, "leftOut"> = {},
 ): HexLayer {
   const ramp: Ramp = RAMPS[id];
-  const [classes, bins] = ramp.stepped ? [ramp.stops.length, ramp.stops.length] : [RAMP_CLASSES, RAMP_BINS];
   const read =
     <T>(answer: (value: number) => T) =>
     (cell: H3CellRecord): T | null => {
@@ -55,10 +62,10 @@ function rampLayer(
     leftOut,
     legend: ramp,
     color: read((value) => rampColor(ramp, value)),
-    classColors: rampSteps(ramp, classes),
-    classOf: read((value) => rampStep(ramp, value, classes)),
-    binColors: rampSteps(ramp, bins),
-    binOf: read((value) => (value === leftOut ? null : rampStep(ramp, value, bins))),
+    classColors: rampSteps(ramp, RAMP_CLASSES),
+    classOf: read((value) => rampStep(ramp, value, RAMP_CLASSES)),
+    binColors: rampSteps(ramp, RAMP_BINS),
+    binOf: read((value) => (value === leftOut ? null : rampStep(ramp, value, RAMP_BINS))),
   };
 }
 
@@ -67,26 +74,31 @@ const bivariateClassOf: HexLayer["classOf"] = ({ canopy_cover_pct: canopy, uhi_a
     ? null
     : bivariateClass(canopy, heat, breaks.canopy_cover_pct, breaks.uhi_anomaly_delta_t);
 
+const incomeHeatClassOf: HexLayer["classOf"] = ({ income_tier: tier, uhi_anomaly_delta_t: heat }, breaks) =>
+  tier === null || heat === null || !breaks.uhi_anomaly_delta_t ? null : incomeHeatClass(tier, heat, breaks.uhi_anomaly_delta_t);
+
+const matrixLayer = (id: HexLayerId, metrics: readonly NamedMetric[], legend: Matrix, classOf: HexLayer["classOf"]): HexLayer => ({
+  id,
+  metrics,
+  legend,
+  color: (cell, breaks) => {
+    const cls = classOf(cell, breaks);
+    return cls === null ? null : legend.colors[cls]!;
+  },
+  classColors: legend.colors,
+  classOf,
+  binColors: legend.colors,
+  binOf: classOf,
+});
+
 /** In drawing order: later layers cover earlier ones. */
 export const HEX_LAYERS: readonly HexLayer[] = [
   rampLayer("arborization", ["street_arborization_pct"]),
   rampLayer("canopy", ["canopy_cover_pct", "ndvi_mean"]),
   rampLayer("heat", ["uhi_anomaly_delta_t", "lst_celsius"]),
-  {
-    id: "bivariate",
-    metrics: ["canopy_cover_pct", "uhi_anomaly_delta_t"],
-    legend: "bivariate",
-    color: (cell, breaks) => {
-      const cls = bivariateClassOf(cell, breaks);
-      return cls === null ? null : BIVARIATE[cls]!;
-    },
-    classColors: BIVARIATE,
-    classOf: bivariateClassOf,
-    binColors: BIVARIATE,
-    binOf: bivariateClassOf,
-  },
+  matrixLayer("bivariate", ["canopy_cover_pct", "uhi_anomaly_delta_t"], { across: "canopy", colors: BIVARIATE }, bivariateClassOf),
+  matrixLayer("incomeHeat", ["income_tier", "uhi_anomaly_delta_t"], { across: "income", colors: INCOME_HEAT }, incomeHeatClassOf),
   rampLayer("priority", ["priority_planting_score"], { leftOut: 0 }),
-  rampLayer("income", ["income_tier"]),
 ];
 
 export const TREES_LAYER: LayerInfo & { id: "trees" } = {

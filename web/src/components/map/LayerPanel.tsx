@@ -5,8 +5,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { CitySwitcher } from "@/components/layout/CitySwitcher";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { MethodologyButton } from "@/components/layout/Methodology";
-import { BIVARIATE, cssColor, cssGradient } from "@/components/map/colorScale";
-import { HEX_LAYERS, type HexLayer, isAvailable, TREES_LAYER } from "@/components/map/layers";
+import { cssColor, cssGradient } from "@/components/map/colorScale";
+import { HEX_LAYERS, type HexLayer, isAvailable, isMatrix, TREES_LAYER } from "@/components/map/layers";
 import { LayerLegend, ProvenanceBadges, SourceLines } from "@/components/map/MapLegend";
 import type { I18n } from "@/i18n/createI18n";
 import { useI18n } from "@/i18n/useI18n";
@@ -51,11 +51,11 @@ export function LayerSwitcher() {
   );
 }
 
-/** A layer's colors in miniature: its ramp, or the matrix from its hot, bare corner to its cool, leafy one. */
+/** A layer's colors in miniature: its ramp, or the matrix from its top left corner to its bottom right one. */
 function swatch({ legend }: HexLayer): string {
-  if (legend !== "bivariate") return cssGradient(legend);
-  const [hot, middle, leafy] = [6, 4, 2].map((cls) => cssColor(BIVARIATE[cls]!));
-  return `linear-gradient(to right, ${hot} 33%, ${middle} 33% 67%, ${leafy} 67%)`;
+  if (!isMatrix(legend)) return cssGradient(legend);
+  const [start, middle, end] = [6, 4, 2].map((cls) => cssColor(legend.colors[cls]!));
+  return `linear-gradient(to right, ${start} 33%, ${middle} 33% 67%, ${end} 67%)`;
 }
 
 function SwitcherRow({ layer }: { layer: HexLayer }) {
@@ -113,7 +113,7 @@ function TreesRow() {
 
 /** What the layer shows of one cell, in the order of its axes. */
 function reading({ t, metric: format }: I18n, { legend, metrics }: HexLayer, cell: H3CellRecord): string {
-  const shown = legend === "bivariate" ? metrics : metrics.slice(0, 1);
+  const shown = isMatrix(legend) ? metrics : metrics.slice(0, 1);
   return shown
     .map((metric) => {
       const value = cell[metric];

@@ -59,8 +59,8 @@ export const en = {
     canopy: { label: "Canopy cover", description: "Land under dense green vegetation (NDVI)" },
     heat: { label: "Heat island", description: "Ground temperature compared with the city mean" },
     bivariate: { label: "Canopy and heat", description: "Both, in thirds of the populated area" },
+    incomeHeat: { label: "Income and heat", description: "Income groups and ground temperature, each in three levels" },
     priority: { label: "Planting priority", description: "Hot, crowded places with little canopy score highest" },
-    income: { label: "Income", description: "Places in five groups by household income, with a fifth of the residents each" },
     trees: { label: "Mapped trees", description: "Single trees recorded in OpenStreetMap" },
   },
 
@@ -86,18 +86,24 @@ export const en = {
 
   legend: {
     title: "Legend",
-    heatTicks: ["−6 °C or less", "City mean", "+6 °C or more"],
-    incomeTicks: ["Lowest income", "Middle", "Highest"],
+    heatLow: "−6 °C or less",
+    heatHigh: "+6 °C or more",
     leftOut: (value: string) => `The bars leave out the many hexagons at ${value}.`,
     noData: "Outline only: no data, or too little",
     up: "Up:",
     hotter: "hotter ground",
     right: "Right:",
     leafier: "more canopy",
+    richer: "higher income",
     shares: "Share of the hexagons that the statistics cover",
     hotBare: "Hot, bare",
     coolLeafy: "Cool, leafy",
     hotLeafy: "Hot, leafy",
+    hotShare: "Hot ground, by income:",
+    hotShares: "Share of the hexagons of each income level, among those that the statistics cover, that are in the top row",
+    lowIncome: "Low",
+    middleIncome: "Middle",
+    highIncome: "High",
   },
 
   heat: {

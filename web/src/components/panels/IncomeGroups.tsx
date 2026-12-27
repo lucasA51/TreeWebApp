@@ -1,10 +1,10 @@
 import { Fragment } from "react";
-import { cssColor, RAMPS, rampColor } from "@/components/map/colorScale";
+import { cssColor, INCOME_COLORS } from "@/components/map/colorScale";
 import { useI18n } from "@/i18n/useI18n";
 import { useMapStore } from "@/store/useMapStore";
 import type { IncomeGroup } from "@/types/spatial";
 
-const colorOf = ({ tier }: IncomeGroup) => cssColor(rampColor(RAMPS.income, tier));
+const colorOf = ({ tier }: IncomeGroup) => cssColor(INCOME_COLORS[tier - 1]!);
 
 /** Whether the ground is hottest at one end of the incomes or between them. */
 function hottestPlace(groups: readonly IncomeGroup[]): "lowest" | "middle" | "highest" | null {

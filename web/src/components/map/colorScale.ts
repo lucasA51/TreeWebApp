@@ -4,10 +4,8 @@ export interface Ramp {
   stops: readonly Rgb[];
   /** Position of a value along the ramp, from 0 to 1. Results outside that range are clamped. */
   position: (value: number) => number;
-  /** Legend labels for the start, middle and end of the ramp, or the name of theirs in the messages where they are words. */
-  ticks: readonly [string, string, string] | "heatTicks" | "incomeTicks";
-  /** Each stop is the color of one group, with nothing in between. */
-  stepped?: boolean;
+  /** Legend labels for the start, middle and end of the ramp. Null where they are words, which depend on the language. */
+  ticks: readonly [string, string, string] | null;
 }
 
 /** The basemap's land. It shows through the hexagons, so the legends are painted over it too. */
@@ -27,26 +25,23 @@ const BLUE_ORANGE = ["#a4ddff", "#50a6e6", "#3571a7", "#414448", "#a05725", "#e5
 /** Inferno, but from a near neutral: most hexagons score 0 and should recede. */
 const INFERNO = ["#262231", "#57106e", "#8a226a", "#bc3754", "#e45a31", "#f98e09", "#f9cb35", "#fcffa4"].map(hex);
 
-/** Single-hue violet, which no other layer uses. The groups are steps of even lightness. */
-const VIOLETS = ["#5a4d86", "#7263a3", "#9382c6", "#b8a9e4", "#e2daff"].map(hex);
+/** Income groups 1 to 5: a single violet, which no layer uses, in steps of even lightness. */
+export const INCOME_COLORS: readonly Rgb[] = ["#5a4d86", "#7263a3", "#9382c6", "#b8a9e4", "#e2daff"].map(hex);
 
 const linear = (min: number, max: number) => (value: number) => (value - min) / (max - min);
 
 export const RAMPS = {
   arborization: { stops: VIRIDIS, position: linear(0, 100), ticks: ["0%", "50%", "100%"] },
   canopy: { stops: GREENS, position: linear(0, 100), ticks: ["0%", "50%", "100%"] },
-  heat: { stops: BLUE_ORANGE, position: linear(-6, 6), ticks: "heatTicks" },
+  heat: { stops: BLUE_ORANGE, position: linear(-6, 6), ticks: null },
   // Scores are a product of three factors, so most are low. The square root spreads them out.
   priority: { stops: INFERNO, position: (value) => Math.sqrt(Math.max(value, 0) / 100), ticks: ["0", "25", "100"] },
-  // Groups 1 to 5, each in the middle of its step.
-  income: { stops: VIOLETS, position: linear(0.5, 5.5), ticks: "incomeTicks", stepped: true },
 } satisfies Record<string, Ramp>;
 
 /** Where a value falls on the ramp, from 0 to 1. */
 export const rampPosition = (ramp: Ramp, value: number) => Math.min(Math.max(ramp.position(value), 0), 1);
 
-function colorAt({ stops, stepped }: Ramp, place: number): Rgb {
-  if (stepped) return stops[Math.min(Math.floor(place * stops.length), stops.length - 1)]!;
+function colorAt(stops: readonly Rgb[], place: number): Rgb {
   const last = stops.length - 1;
   const index = Math.min(Math.floor(place * last), last - 1);
   const low = stops[index]!;
@@ -55,13 +50,13 @@ function colorAt({ stops, stepped }: Ramp, place: number): Rgb {
   return [mix(0), mix(1), mix(2)];
 }
 
-export const rampColor = (ramp: Ramp, value: number): Rgb => colorAt(ramp, rampPosition(ramp, value));
+export const rampColor = (ramp: Ramp, value: number): Rgb => colorAt(ramp.stops, rampPosition(ramp, value));
 
 /** Which of `count` equal steps of the ramp a value falls in. */
 export const rampStep = (ramp: Ramp, value: number, count: number) => Math.min(Math.floor(rampPosition(ramp, value) * count), count - 1);
 /** The color in the middle of each step. */
-export const rampSteps = (ramp: Ramp, count: number): Rgb[] =>
-  Array.from({ length: count }, (_, step) => colorAt(ramp, (step + 0.5) / count));
+export const rampSteps = ({ stops }: Ramp, count: number): Rgb[] =>
+  Array.from({ length: count }, (_, step) => colorAt(stops, (step + 0.5) / count));
 
 /**
  * 3 x 3 bivariate scale, indexed by `bivariateClass`. Magenta is hot, green is leafy, and lightness
@@ -75,6 +70,16 @@ export const BIVARIATE: readonly Rgb[] = [
   ["#de74e5", "#efbbee", "#fcf3ec"],
 ].flatMap((row) => row.map(hex));
 
+/**
+ * The same scale for income and heat: orange is hot, blue is high income. The strongest color marks
+ * hot ground where incomes are low. Every pair is as distinct as in `BIVARIATE`, by the same measure.
+ */
+export const INCOME_HEAT: readonly Rgb[] = [
+  ["#2e2f37", "#24527f", "#2f80cf"],
+  ["#8f4f1c", "#a09d9a", "#93c4f2"],
+  ["#f58518", "#f9c48e", "#fdf4ea"],
+].flatMap((row) => row.map(hex));
+
 const third = (value: number, [first, second]: readonly [number, number]) => (value < first ? 0 : value < second ? 1 : 2);
 
 /** 3 x heat third + canopy third. */
@@ -85,9 +90,8 @@ export const bivariateClass = (
   heatBreaks: readonly [number, number],
 ) => 3 * third(heat, heatBreaks) + third(canopy, canopyBreaks);
 
+/** 3 x heat third + income level: groups 1 and 2 are low, 3 is middle, 4 and 5 are high. */
+export const incomeHeatClass = (tier: number, heat: number, heatBreaks: readonly [number, number]) => 3 * third(heat, heatBreaks) + third(tier, [3, 4]);
+
 export const cssColor = (color: Rgb) => `rgb(${color.join(" ")})`;
-export const cssGradient = ({ stops, stepped }: Ramp) => {
-  const share = 100 / stops.length;
-  const colors = stops.map((stop, step) => (stepped ? `${cssColor(stop)} ${step * share}% ${(step + 1) * share}%` : cssColor(stop)));
-  return `linear-gradient(to right, ${colors.join(", ")})`;
-};
+export const cssGradient = ({ stops }: Ramp) => `linear-gradient(to right, ${stops.map(cssColor).join(", ")})`;

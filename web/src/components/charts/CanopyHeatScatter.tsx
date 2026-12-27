@@ -5,7 +5,7 @@ import { BoxSelect, Lasso } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AXIS_STYLE, CHART_TEXT, type ChartOption, COLORS, TOOLTIP_STYLE, tooltipContent, useChart } from "@/components/charts/echarts";
 import { cssColor } from "@/components/map/colorScale";
-import { HEX_LAYERS } from "@/components/map/layers";
+import { HEX_LAYERS, isMatrix } from "@/components/map/layers";
 import { getI18n, useI18n } from "@/i18n/useI18n";
 import { type BrushArea, type Point, pointsInArea } from "@/lib/geometry";
 import { useMapStore } from "@/store/useMapStore";
@@ -178,7 +178,7 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
     const count = points.length / 2;
     const symbolSize = count > 1500 ? 4 : count > 300 ? 6 : 8;
     const layer = HEX_LAYERS.find(({ id }) => id === colorBy);
-    const limits = layer?.legend === "bivariate" ? breaks : undefined;
+    const matrix = layer && isMatrix(layer.legend) ? layer.legend : undefined;
     const trend = stats ? stats.xRange.map((x) => [x, stats.intercept + stats.slope * x]) : [];
     chart?.setOption<ChartOption>({
       yAxis: yScale(yRange),
@@ -199,8 +199,8 @@ export function CanopyHeatScatter({ view }: { view: ScopeView }) {
           markLine: {
             data: [
               { yAxis: 0, label: { formatter: t.cityMean } },
-              ...(limits?.canopy_cover_pct ?? []).map((xAxis) => limit({ xAxis })),
-              ...(limits?.uhi_anomaly_delta_t ?? []).map((yAxis) => limit({ yAxis })),
+              ...((matrix?.across === "canopy" && breaks?.canopy_cover_pct) || []).map((xAxis) => limit({ xAxis })),
+              ...((matrix && breaks?.uhi_anomaly_delta_t) || []).map((yAxis) => limit({ yAxis })),
             ],
           },
         },

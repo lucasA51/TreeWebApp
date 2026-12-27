@@ -69,7 +69,7 @@ export interface MapState {
 }
 
 const NO_PINS: Pins = [null, null];
-const HEX_LAYER_IDS: readonly HexLayerId[] = ["arborization", "canopy", "heat", "bivariate", "priority", "income"];
+const HEX_LAYER_IDS: readonly HexLayerId[] = ["arborization", "canopy", "heat", "bivariate", "incomeHeat", "priority"];
 /** What belongs to one city. Layer settings carry over to the next. */
 const NO_CITY = {
   cityData: null,
@@ -94,8 +94,8 @@ export const useMapStore = create<MapState>()((set) => ({
     canopy: hidden,
     heat: hidden,
     bivariate: hidden,
+    incomeHeat: hidden,
     priority: hidden,
-    income: hidden,
     trees: { visible: true, opacity: 1 },
   },
   treesInRange: false,

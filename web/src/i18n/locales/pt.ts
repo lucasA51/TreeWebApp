@@ -55,8 +55,8 @@ export const pt: Messages = {
     canopy: { label: "Cobertura arbórea", description: "Área com vegetação verde e densa (NDVI)" },
     heat: { label: "Ilha de calor", description: "Temperatura da superfície comparada com a média da cidade" },
     bivariate: { label: "Cobertura e calor", description: "As duas medidas divididas em três faixas (baixa, média e alta) na área habitada" },
+    incomeHeat: { label: "Renda e calor", description: "Faixas de renda e temperatura da superfície, cada uma em três níveis" },
     priority: { label: "Prioridade de plantio", description: "Lugares quentes, populosos e com poucas árvores pontuam mais" },
-    income: { label: "Renda", description: "Lugares em cinco faixas de renda domiciliar, cada uma com um quinto dos moradores" },
     trees: { label: "Árvores mapeadas", description: "Árvores individuais registradas no OpenStreetMap" },
   },
 
@@ -82,18 +82,24 @@ export const pt: Messages = {
 
   legend: {
     title: "Legenda",
-    heatTicks: ["−6 °C ou menos", "Média da cidade", "+6 °C ou mais"],
-    incomeTicks: ["Menor renda", "Média", "Maior renda"],
+    heatLow: "−6 °C ou menos",
+    heatHigh: "+6 °C ou mais",
     leftOut: (value) => `As barras omitem os hexágonos com valor ${value}.`,
     noData: "Só contorno: sem dados suficientes",
     up: "Para cima:",
     hotter: "mais quente",
     right: "Para a direita:",
     leafier: "mais árvores",
+    richer: "maior renda",
     shares: "Proporção dos hexágonos incluídos nas estatísticas",
     hotBare: "Quente, pouca vegetação",
     coolLeafy: "Fresco, arborizado",
     hotLeafy: "Quente, arborizado",
+    hotShare: "Quentes, por renda:",
+    hotShares: "Proporção dos hexágonos de cada nível de renda, entre os incluídos nas estatísticas, que estão na linha de cima",
+    lowIncome: "Baixa",
+    middleIncome: "Média",
+    highIncome: "Alta",
   },
 
   heat: {
