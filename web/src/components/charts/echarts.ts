@@ -40,6 +40,7 @@ export const COLORS = {
   soft: "#c6ced5",
   muted: "#94a2ad",
   warm: "#e5812a",
+  shade: "#a9d47c",
   rain: "#50a6e6",
   rainySeason: "rgba(80,166,230,0.12)",
   band: "rgba(229,129,42,0.22)",

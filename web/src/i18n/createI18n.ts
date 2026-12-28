@@ -21,6 +21,10 @@ export interface I18n {
   metric: (metric: NamedMetric, value: number) => string;
   /** The month's name, from 1 for January. */
   month: (month: number, width: "short" | "long") => string;
+  /** The weekday of a date such as "2026-01-31": in full, or short with the day of the month. */
+  day: (date: string, width: "short" | "long") => string;
+  /** An hour of the day, from 0 to 23. */
+  hour: (hour: number) => string;
   /** Text that comes in English with the city data. Names, and text that the app does not know, stay as they are. */
   data: (text: string) => string;
   /** A capture date or period from the city data, such as "2024-07-02 to 2026-08-26". */
@@ -74,6 +78,11 @@ export function createI18n(locale: Locale, t: Messages): I18n {
     significant: (value, digits) => format(value, { minimumSignificantDigits: digits, maximumSignificantDigits: digits }),
     metric: (metric, value) => metrics[metric](value),
     month: (month, width) => new Date(Date.UTC(2000, month - 1)).toLocaleString(region, { month: width, timeZone: "UTC" }),
+    day: (date, width) => {
+      const weekday = new Date(date).toLocaleString(region, { weekday: width, timeZone: "UTC" });
+      return width === "long" ? weekday : `${weekday} ${Number(date.slice(8))}`;
+    },
+    hour: (hour) => (locale === "en" ? new Date(Date.UTC(2000, 0, 1, hour)).toLocaleString(region, { hour: "numeric", timeZone: "UTC" }) : `${hour}h`),
     // A note can be several sentences, each with its own translation.
     data: (text) =>
       phrase(text) ??

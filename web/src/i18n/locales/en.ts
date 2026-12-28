@@ -262,6 +262,25 @@ export const en = {
     limits: "Neighborhood limits are approximate: each hexagon belongs to the nearest named place, unless the census names one.",
   },
 
+  week: {
+    title: "Heat this week, with and without trees",
+    finding: (day: string, degrees: string) => `On ${day}, the shade of street trees would make it feel up to ${degrees}\u00a0°C cooler than the open sun.`,
+    cloudy: (degrees: string) => `It will feel like up to ${degrees}\u00a0°C this week, but the sun is too weak for shade to change much.`,
+    today: (hour: string) => `Today at ${hour}, the hottest hour, it feels like`,
+    todayShort: "Today",
+    day: "Day",
+    sun: "In the sun",
+    sunNote: "A street without trees",
+    shade: "In the shade",
+    shadeNote: (trees: string) => `A street with ${trees} grown trees, as the national goal asks`,
+    inSun: "Sun",
+    inShade: "Shade",
+    share: (share: string, trees: string, target: string) => `Here, ${share} of residents have ${trees} or more trees around their home. The goal is ${target}.`,
+    caveat: "An estimate for someone standing under the trees. It leaves out that trees also cool the air a little.",
+    source: "Forecast by Open-Meteo",
+    failed: "The forecast could not be loaded. It needs a connection.",
+  },
+
   climate: {
     label: "Seasonal climate",
     title: "Climate through the year",
@@ -337,6 +356,8 @@ export const en = {
         "**Correlation:** a strong link between canopy and cooler ground doesn’t prove that trees are the only cause. Built-up areas have both fewer trees and more asphalt.",
       planting:
         "**What if we planted here:** the estimate compares places with more and less canopy inside the same neighborhoods, where at least 1,000 people live per km². The lower figure is for trees added among the buildings and streets that are there now, the higher one for trees in place of built-up ground. It is a pattern in today’s city, not a test of planting, and does not know whether there is room.",
+      week: (trees: string) =>
+        `**Heat this week:** both numbers are for the same place and hour. The sun adds to how hot it feels, and the shade figure takes that part out, because tree crowns hold back about 80% of the sun. It pictures ${trees} grown trees on the street, which is what the goal counts. It does not use canopy cover, because places that meet the goal do not always have more of it. Studies that also count heat from walls and pavement find larger differences, so this one is cautious.`,
       canopy:
         "**Canopy cover** is any dense green vegetation, so it can include tall grass and crops, and misses trees that have dropped their leaves.",
     },

@@ -65,6 +65,9 @@ describe("numbers", () => {
     expect(portuguese!.integer(20655)).toBe("20.655");
     expect(portuguese!.metric("priority_planting_score", 41.6)).toBe("42 de 100");
     expect(spanish!.month(1, "long")).toBe("enero");
+    expect(english!.day("2026-01-31", "short")).toBe("Sat 31");
+    expect(portuguese!.day("2026-01-31", "long")).toBe("sábado");
+    expect([english!.hour(14).replace(/\s/, " "), portuguese!.hour(14)]).toEqual(["2 PM", "14h"]); // the space depends on the browser
   });
 });
 
