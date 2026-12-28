@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decodeStreets, findStreet, searchStreets } from "@/lib/streets";
-import type { StreetsFile } from "@/types/spatial";
+import type { CityIndex, StreetsFile } from "@/types/spatial";
 
 const file = (streets: [name: string, place: string, points?: number[]][]): StreetsFile => {
   const places = [...new Set(streets.map(([, place]) => place))];
@@ -79,9 +79,12 @@ describe("decodeStreets", () => {
     expect(findStreet(index, "rua-feia~turu")).toBeUndefined();
   });
 
-  it("reads the published files", () => {
-    const published = JSON.parse(readFileSync("public/data/sao-luis/sao-luis_streets.json", "utf8")) as StreetsFile;
-    const streets = decodeStreets(published);
-    expect(searchStreets(streets, "avenida dos holandeses", 5)[0]!.name).toBe("Avenida dos Holandeses");
+  const read = <T>(path: string) => JSON.parse(readFileSync(new URL(`../../public/data/${path}`, import.meta.url), "utf8")) as T;
+
+  it.each(read<CityIndex>("cities.json").cities.map(({ id }) => id))("reads the published file of %s", (city) => {
+    const streets = decodeStreets(read<StreetsFile>(`${city}/${city}_streets.json`));
+    const { name } = streets[0]!.street; // the street with the most addresses
+    const typed = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    expect(searchStreets(streets, typed, 5)[0]!.name).toBe(name);
   });
 });
