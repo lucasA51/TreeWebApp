@@ -63,7 +63,7 @@ export default function BottomSheet({ level, onLevelChange }: { level: SheetLeve
                 </div>
                 <div
                   // The sheet is always full height and slides down, so its hidden part is padding.
-                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(var(--snap-point-height)+var(--nav-height))]"
+                  className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(var(--snap-point-height)+var(--nav-height))]"
                 >
                   <PanelContent key={panel} panel={panel} scope={scope} onShowMap={() => onLevelChange("half")} />
                 </div>

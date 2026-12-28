@@ -48,7 +48,8 @@ export default function Sidebar() {
           <PanelRightClose aria-hidden className="size-5" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {/* Positioned, or text for screen readers only would lie outside this scroll area and make the page itself scroll. */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <PanelContent panel={panel} scope={scope} onShowMap={() => {}} />
       </div>
     </aside>
