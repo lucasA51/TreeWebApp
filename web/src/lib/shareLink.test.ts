@@ -6,14 +6,14 @@ const NOTHING: SharedView = { city: null, layers: null, camera: null, neighborho
 describe("share links", () => {
   it("open what they were made from", () => {
     const view: SharedView = {
-      city: "sao-luis",
+      city: "test-city",
       layers: ["heat", "trees"],
       camera: { center: [-44.30012, -2.53001], zoom: 14.25 },
       neighborhoodId: "centro",
       streetId: "rua-bela~turu~2",
     };
     const link = formatLink(view);
-    expect(link).toBe("#city=sao-luis&layers=heat,trees&at=-2.53001,-44.30012,14.25&area=centro&street=rua-bela~turu~2");
+    expect(link).toBe("#city=test-city&layers=heat,trees&at=-2.53001,-44.30012,14.25&area=centro&street=rua-bela~turu~2");
     expect(parseLink(link)).toEqual(view);
   });
 
