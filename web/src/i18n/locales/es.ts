@@ -264,6 +264,25 @@ export const es: Messages = {
       "Los límites de los barrios son aproximados: cada hexágono se asigna a la localidad con nombre más cercana, salvo cuando el censo define el barrio.",
   },
 
+  week: {
+    title: "El calor de esta semana, con y sin árboles",
+    finding: (day, degrees) => `El ${day}, la sombra de los árboles haría que la sensación térmica fuera hasta ${degrees}\u00a0°C menor que al sol.`,
+    cloudy: (degrees) => `La sensación térmica llega a ${degrees}\u00a0°C esta semana, pero el sol es demasiado débil para que la sombra cambie mucho.`,
+    today: (hour) => `Sensación térmica hoy a las ${hour}, la hora más calurosa`,
+    todayShort: "Hoy",
+    day: "Día",
+    sun: "Al sol",
+    sunNote: "Calle sin árboles",
+    shade: "A la sombra",
+    shadeNote: (trees) => `Calle con ${trees} árboles crecidos, como pide la meta nacional`,
+    inSun: "Sol",
+    inShade: "Sombra",
+    share: (share, trees, target) => `Aquí, el ${share} de los habitantes tiene ${trees} o más árboles en el entorno de su vivienda. La meta es el ${target}.`,
+    caveat: "Estimación para quien está bajo los árboles. No incluye que también enfrían un poco el aire.",
+    source: "Pronóstico: Open-Meteo",
+    failed: "No se pudo cargar el pronóstico. Hace falta conexión.",
+  },
+
   climate: {
     label: "Clima por estación",
     title: "El clima a lo largo del año",
@@ -339,6 +358,8 @@ export const es: Messages = {
         "**Correlación:** una relación fuerte entre la cobertura arbórea y una superficie más fresca no demuestra que los árboles sean la única causa. Las zonas urbanizadas tienen menos árboles y también más asfalto.",
       planting:
         "**Y si plantáramos aquí:** la estimación compara lugares con más y con menos cobertura arbórea dentro de los mismos barrios, donde viven al menos 1.000 personas por km². El valor menor corresponde a árboles plantados entre los edificios y calles que ya existen; el mayor, a árboles en lugar de suelo urbanizado. Es un patrón de la ciudad actual, no un ensayo de plantación, y no considera si hay espacio.",
+      week: (trees) =>
+        `**El calor de esta semana:** los dos números son del mismo lugar y la misma hora. El sol aumenta la sensación térmica, y el valor a la sombra descuenta esa parte, porque las copas bloquean cerca del 80% del sol. La comparación imagina ${trees} árboles crecidos en la calle, que es lo que cuenta la meta. No usa la cobertura arbórea, porque los lugares que cumplen la meta no siempre tienen más cobertura. Los estudios que también cuentan el calor de paredes y aceras encuentran diferencias mayores, así que esta es una estimación prudente.`,
       canopy:
         "**Cobertura arbórea** es cualquier vegetación verde y densa. Puede incluir pasto alto y cultivos, y no detecta los árboles que han perdido las hojas.",
     },
