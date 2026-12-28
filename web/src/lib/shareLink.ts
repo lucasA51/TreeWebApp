@@ -10,7 +10,7 @@ export interface SharedView {
   streetId: string | null;
 }
 
-const LAYER_IDS: readonly LayerId[] = ["arborization", "canopy", "heat", "bivariate", "incomeHeat", "priority", "trees"];
+const LAYER_IDS: readonly LayerId[] = ["arborization", "canopy", "heat", "bivariate", "incomeHeat", "priority", "change", "trees"];
 
 /** "-2.53,-44.3,14.2" as a camera, or null for anything that is not a place on Earth. */
 function parseCamera(text: string | null): Camera | null {

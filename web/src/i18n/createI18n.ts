@@ -14,7 +14,7 @@ export interface I18n {
   /** Whole numbers, with their thousands grouped. */
   integer: (value: number) => string;
   fixed: (value: number, digits: number) => string;
-  /** Always with a sign. */
+  /** With a sign, except for zero. */
   signed: (value: number, digits: number) => string;
   significant: (value: number, digits: number) => string;
   /** A metric's value with its unit. */
@@ -46,7 +46,10 @@ export function createI18n(locale: Locale, t: Messages): I18n {
   };
   const integer = (value: number) => format(value, { maximumFractionDigits: 0 });
   const fixed = (value: number, digits: number) => format(value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  const signed = (value: number, digits: number) => `${value < 0 ? "−" : "+"}${fixed(Math.abs(value), digits)}`;
+  const signed = (value: number, digits: number) => {
+    const rounded = Number(value.toFixed(digits));
+    return `${rounded < 0 ? "−" : rounded > 0 ? "+" : ""}${fixed(Math.abs(rounded), digits)}`;
+  };
 
   const metrics: Record<NamedMetric, (value: number) => string> = {
     street_arborization_pct: (value) => `${fixed(value, 0)}%`,
@@ -56,6 +59,8 @@ export function createI18n(locale: Locale, t: Messages): I18n {
     lst_celsius: (value) => `${fixed(value, 1)}\u00a0°C`,
     income_tier: (value) => t.ofFive(fixed(value, 0)),
     priority_planting_score: (value) => t.ofHundred(fixed(value, 0)),
+    green_change_pct: (value) => t.planting.points(Math.abs(Math.round(value)), signed(value, 0)),
+    heat_change_delta_t: (value) => `${signed(value, 1)}\u00a0°C`,
   };
 
   const phrase = (text: string): string | undefined => {

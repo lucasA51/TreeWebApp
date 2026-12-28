@@ -28,6 +28,7 @@ import pandas as pd
 
 import streets
 from common import (
+    CHANGE_FIELDS,
     IDENTITY_FIELDS,
     METRIC_FIELDS,
     WEB_DATA_DIR,
@@ -185,6 +186,11 @@ def tercile_breaks(cells: pd.DataFrame, min_density: float) -> dict[str, list[fl
     return {metric: values[metric].quantile([1 / 3, 2 / 3]).round(1).tolist() for metric in BIVARIATE_METRICS}
 
 
+def change_breaks(config: dict[str, Any], available: list[str]) -> dict[str, list[float]]:
+    """Split points between loss, little change and gain. They are the same for every city, not thirds."""
+    return {metric: [-limit, limit] for metric, limit in config["change"]["limits"].items() if metric in available}
+
+
 def income_groups(cells: pd.DataFrame) -> list[dict[str, Any]]:
     """What trees and heat are like where each income group lives, at the finest resolution.
 
@@ -233,9 +239,10 @@ def canopy_cooling(cells: pd.DataFrame, min_density: float) -> dict[str, float] 
     return {"low": min(slopes), "high": max(slopes)} if min(slopes) > 0 else None
 
 
-def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any], min_density: float) -> dict[str, Any]:
+def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     """Column-oriented records: about a third of the size of an array of objects."""
-    available = [f for f in METRIC_FIELDS if cells[f].notna().any()]
+    min_density, land_since = config["bivariate_min_density"], city.grid_dir / "land_since.json"
+    available = [f for f in [*METRIC_FIELDS, *CHANGE_FIELDS] if cells[f].notna().any()]
     missing = [f for f in available if f not in provenance]
     if missing:
         raise ValueError(f"Metrics without provenance: {missing}")
@@ -248,11 +255,12 @@ def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any],
         "schema_version": SCHEMA_VERSION,
         "city_id": city.id,
         "available_metrics": available,
-        "tercile_breaks": tercile_breaks(cells, min_density),
+        "tercile_breaks": tercile_breaks(cells, min_density) | change_breaks(config, available),
         "income_groups": income_groups(cells),
         "canopy_cooling": canopy_cooling(cells, min_density),
+        "land_since": read_json(land_since) if land_since.exists() else [],
         "provenance": {field: provenance[field] for field in available},
-        "context_provenance": {k: v for k, v in provenance.items() if k not in METRIC_FIELDS},
+        "context_provenance": {k: v for k, v in provenance.items() if k not in [*METRIC_FIELDS, *CHANGE_FIELDS]},
         "columns": columns,
     }
 
@@ -281,6 +289,9 @@ def neighborhood_rollups(cells: pd.DataFrame, target_pct: float) -> list[dict[st
             "residents_near_trees_pct": near_trees.round(1),
             "tree_goal_gap_pct": (target_pct - near_trees).clip(lower=0).round(1),
             "priority_planting_score": groups["priority_planting_score"].mean().round(1),
+            "green_then_pct": groups["green_then_pct"].mean().round(1),
+            "green_change_pct": groups["green_change_pct"].mean().round(1),
+            "heat_change_delta_t": groups["heat_change_delta_t"].mean().round(1),
         }
     )
     ranked = finest[finest["priority_planting_score"] > 0].sort_values("priority_planting_score", ascending=False)
@@ -333,7 +344,7 @@ def export_city(city: City, config: dict[str, Any]) -> None:
     city.web_dir.mkdir(parents=True, exist_ok=True)
 
     metrics = city.web_dir / f"{city.id}_metrics.json"
-    write_json(metrics, metrics_payload(city, cells, provenance, config["bivariate_min_density"]), compact=True)
+    write_json(metrics, metrics_payload(city, cells, provenance, config), compact=True)
     gzipped = len(gzip.compress(metrics.read_bytes(), 6))
     if gzipped > METRICS_BUDGET_BYTES:
         raise SystemExit(f"{metrics.name} is {gzipped} bytes gzipped, over the {METRICS_BUDGET_BYTES} byte budget")

@@ -94,17 +94,31 @@ const NAMED = {
     { cls: 7, name: "middleIncome" },
     { cls: 8, name: "highIncome" },
   ],
+  change: [
+    { cls: 6, name: "lostHotter" },
+    { cls: 4, name: "littleChange" },
+    { cls: 2, name: "greenerCooler" },
+  ],
 } as const;
+
+/** What each matrix shows from bottom to top, and from left to right where that has limits. */
+const AXES = {
+  canopy: { up: "uhi_anomaly_delta_t", right: "canopy_cover_pct" },
+  income: { up: "uhi_anomaly_delta_t", right: null },
+  change: { up: "heat_change_delta_t", right: "green_change_pct" },
+} as const;
+const UP_TEXT = { canopy: "hotter", income: "hotter", change: "gotHotter" } as const;
+const RIGHT_TEXT = { canopy: "leafier", income: "richer", change: "gotGreener" } as const;
 
 /** The income groups in each column. */
 const INCOME_COLUMNS = ["1–2", "3", "4–5"];
 
 /**
- * How common a class is, as a percentage. With canopy, among all hexagons. With income, among those in
- * its column: the columns differ in size, and their shares of hot ground are what shows a link.
+ * How common a class is, as a percentage among all hexagons. With income, among those in its
+ * column: the columns differ in size, and their shares of hot ground are what shows a link.
  */
 function shareOf(cls: number, counts: readonly number[], across: Matrix["across"]): number | null {
-  const among = across === "canopy" ? counts : [0, 3, 6].map((row) => counts[row + (cls % 3)]!);
+  const among = across === "income" ? [0, 3, 6].map((row) => counts[row + (cls % 3)]!) : counts;
   const total = among.reduce((sum, count) => sum + count, 0);
   return total > 0 ? Math.round((100 * counts[cls]!) / total) : null;
 }
@@ -115,15 +129,30 @@ function MatrixLegend({ layer, matrix: { across, colors }, opacity }: LegendProp
   const { t, fixed, signed } = useI18n();
   // While a city loads, the matrix stands at its full size without the limits.
   const breaks = useMapStore((state) => state.cityData?.metrics.tercile_breaks ?? NO_BREAKS);
-  const { canopy_cover_pct: canopy, uhi_anomaly_delta_t: heat } = breaks;
+  const { up, right } = AXES[across];
+  const heat = breaks[up];
+  const limits = right && breaks[right];
+  const limit = (value: number) => (across === "change" ? signed(value, 0) : `${fixed(value, 0)}%`);
   const hovered = useMapStore((state) => {
     const cell = selectHoveredCell(state);
     return cell ? layer.classOf(cell, breaks) : null;
   });
   const counts = useMapStore(selectCounts(layer));
+  const named = (
+    <ul title={across === "income" ? t.legend.hotShares : t.legend.shares} className="mt-1.5 space-y-0.5 text-soft">
+      {NAMED[across].map(({ cls, name }) => (
+        <li key={cls} className="flex items-center gap-1.5">
+          <Swatch background={cssColor(colors[cls]!)} opacity={opacity} className="size-2 shrink-0" />
+          <span className="min-w-0 flex-1 leading-3.5">{t.legend[name]}</span>
+          <Share value={counts && shareOf(cls, counts, across)} />
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
-    <div className="flex items-start gap-3 text-2xs text-muted">
+    // What changed takes more words, so its list has a line of its own.
+    <div className="flex flex-wrap items-start gap-x-3 text-2xs text-muted">
       <div className="grid grid-cols-[auto_auto] gap-x-1.5 gap-y-1 leading-none tabular-nums">
         {/* Each limit stands on the line between the two classes that it separates. */}
         <div className="grid grid-rows-[repeat(3,1.375rem)] gap-px text-right *:translate-y-1/2 *:self-end">
@@ -140,10 +169,10 @@ function MatrixLegend({ layer, matrix: { across, colors }, opacity }: LegendProp
             />
           ))}
         </div>
-        {across === "canopy" ? (
+        {right ? (
           <div className="col-start-2 grid grid-cols-[repeat(3,2rem)] gap-px *:translate-x-1/2 *:justify-self-end">
-            <span>{canopy && `${fixed(canopy[0], 0)}%`}</span>
-            <span>{canopy && `${fixed(canopy[1], 0)}%`}</span>
+            <span>{limits && limit(limits[0])}</span>
+            <span>{limits && limit(limits[1])}</span>
           </div>
         ) : (
           <div className="col-start-2 grid grid-cols-[repeat(3,2rem)] gap-px text-center">
@@ -156,23 +185,16 @@ function MatrixLegend({ layer, matrix: { across, colors }, opacity }: LegendProp
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1">
           <ArrowUp aria-hidden className="size-3 shrink-0" />
-          <span className="sr-only">{t.legend.up}</span> {t.legend.hotter}
+          <span className="sr-only">{t.legend.up}</span> {t.legend[UP_TEXT[across]]}
         </p>
         <p className="flex items-center gap-1">
           <ArrowRight aria-hidden className="size-3 shrink-0" />
-          <span className="sr-only">{t.legend.right}</span> {across === "canopy" ? t.legend.leafier : t.legend.richer}
+          <span className="sr-only">{t.legend.right}</span> {t.legend[RIGHT_TEXT[across]]}
         </p>
         {across === "income" && <p className="mt-1.5 leading-3.5">{t.legend.hotShare}</p>}
-        <ul title={across === "canopy" ? t.legend.shares : t.legend.hotShares} className="mt-1.5 space-y-0.5 text-soft">
-          {NAMED[across].map(({ cls, name }) => (
-            <li key={cls} className="flex items-center gap-1.5">
-              <Swatch background={cssColor(colors[cls]!)} opacity={opacity} className="size-2 shrink-0" />
-              <span className="min-w-0 flex-1 leading-3.5">{t.legend[name]}</span>
-              <Share value={counts && shareOf(cls, counts, across)} />
-            </li>
-          ))}
-        </ul>
+        {across !== "change" && named}
       </div>
+      {across === "change" && <div className="basis-full">{named}</div>}
     </div>
   );
 }

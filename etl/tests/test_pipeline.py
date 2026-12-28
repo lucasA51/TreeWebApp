@@ -19,6 +19,7 @@ import shapely
 from rasterio.transform import from_origin
 from pmtiles.reader import MmapSource, Reader, all_tiles
 
+import change
 import climate
 import common
 import imagery
@@ -247,12 +248,16 @@ def test_neighborhood_rollups():
             "canopy_cover_pct": [99.0, 10.0, 20.0, 60.0, None],
             "uhi_anomaly_delta_t": [9.0, 4.0, 5.0, None, None],
             "priority_planting_score": [99.0, 5.0, 40.0, 0.0, None],
+            "green_then_pct": [99.0, 50.0, 40.0, 60.0, None],
+            "green_change_pct": [99.0, -30.0, -10.0, 10.0, None],
+            "heat_change_delta_t": [9.0, 3.0, 1.0, None, None],
         }
     )
     a, b = export.neighborhood_rollups(cells, target_pct=65)
     assert (a["cell_count"], a["population"], a["canopy_cover_pct"], a["uhi_anomaly_delta_t"]) == (3, 150, 30.0, 4.5)
     assert a["street_arborization_pct"] == 35.0  # 14 of 40 faces
     assert (a["residents_near_trees_pct"], a["tree_goal_gap_pct"]) == (25.0, 40.0)  # 100 of 400 residents
+    assert (a["green_then_pct"], a["green_change_pct"], a["heat_change_delta_t"]) == (50.0, -10.0, 2.0)
     assert a["top_priority_cells"] == ["a2", "a1"]
     assert b["population"] is None and b["residents_near_trees_pct"] is None and b["top_priority_cells"] == []
 
@@ -316,6 +321,61 @@ def test_scenes_of_one_pass_are_grouped():
 
     north, other, south = scene("landsat-8", "2025-07-03T13:00:11Z"), scene("landsat-9", "2025-07-11T13:00:11Z"), scene("landsat-8", "2025-07-03T13:00:35Z")
     assert imagery.group_passes([north, other, south]) == [[0, 2], [1]]
+
+
+# --- Change since the first period ---
+
+
+def passes(*dates: str, clear: float = 0.9) -> list[change.Pass]:
+    return [change.Pass([{"properties": {"datetime": f"{date}T13:00:00Z"}}], clear) for date in dates]
+
+
+def test_each_image_is_compared_with_one_from_the_same_days_of_the_year():
+    then = [*passes("2000-07-01", "2001-07-20"), *passes("2002-07-02", clear=0.6), *passes("2003-10-05")]
+    now = [*passes("2024-07-04", "2025-07-23"), *passes("2025-07-05"), *passes("2025-08-06")]
+    old, new = change.match_days(then, now, most=12)
+    assert [p.date for p in old] == ["2000-07-01", "2001-07-20", "2002-07-02"]
+    assert [p.date for p in new] == ["2024-07-04", "2025-07-23", "2025-07-05"]
+    assert [len(side) for side in change.match_days(then, now, most=1)] == [1, 1]
+
+
+def test_green_is_lost_or_gained_only_by_more_than_noise():
+    then = np.array([0.8, 0.62, 0.3, 0.58, 0.8, 0.2, np.nan])
+    now = np.array([0.3, 0.58, 0.8, 0.62, 0.7, 0.4, 0.8])
+    kinds = {kind: np.flatnonzero(mask).tolist() for kind, mask in change.green_changes(then, now, green=0.6).items()}
+    assert kinds == {"lost": [0], "gained": [2], "kept": [3, 4], "bare": [1, 5]}  # and nothing where one period is unseen
+
+
+def test_warming_is_measured_from_land_that_stayed_wooded():
+    reference = np.zeros((10, 10), dtype=bool)
+    reference[:5] = True
+    ground = np.where(reference, 0.0, 6.0)
+    built = ground.copy()
+    built[9, 9] += 4
+    days = np.array([25.0, 30, 35])[:, None, None]
+    result = change.warming(days + ground, days + 7 + built, reference)  # the later mornings are all 7 degrees hotter
+    assert result[9, 9] == pytest.approx(4) and np.abs(result[:9]).max() == pytest.approx(0)
+    with pytest.raises(common.SourceUnavailable):
+        change.warming((days + ground)[:2], days + built, reference)
+
+
+def test_land_since_measures_each_kind_of_land(monkeypatch):
+    city = CONFIG["cities"][0]
+    transform = from_origin(0, 60, 30, 30)
+    then, now = np.array([[0.8, 0.8, 0.2, 0.9]] * 2), np.array([[0.2, 0.8, 0.2, 0.2]] * 2)
+    rasters = {"ndvi_then.tif": then, "ndvi_now.tif": now, "lst_change.tif": np.array([[4.0, 0.0, 1.0, 9.0]] * 2)}
+    cells = gpd.GeoDataFrame(geometry=[shapely.box(0, 0, 60, 60), shapely.box(60, 0, 90, 60)], crs=city.epsg)
+    pixels = build.LandPixels(city, gpd.GeoDataFrame(geometry=[shapely.box(0, 0, 120, 60)], crs=city.epsg), min_land_share=0.2)
+    monkeypatch.setattr(pixels, "load", lambda name: (rasters[name], transform))
+    assert [(k["kind"], k["share_pct"], k["heat_change_delta_t"]) for k in pixels.land_since(cells, 0.6)] == [
+        ("lost", 33.3, 4.0),
+        ("gained", 0.0, None),
+        ("kept", 33.3, 0.0),
+        ("bare", 33.3, 1.0),
+    ]
+    changes = pixels.changes(cells, 0.6)
+    assert changes["green_then_pct"].tolist() == [100, 0] and changes["green_change_pct"].tolist() == [-50, 0]
+    assert changes["heat_change_delta_t"].tolist() == [2, 1]
 
 
 def test_worldcover_tile_names():
@@ -507,8 +567,13 @@ def test_real_published_metrics_are_reported_as_lost(monkeypatch, tmp_path):
 
 def test_field_names_match_the_typescript_contract():
     source = (common.ETL_DIR.parent / "web/src/types/spatial.ts").read_text(encoding="utf-8")
-    body = re.search(r"export interface H3CellMetrics \{(.*?)\n\}", source, re.S).group(1)
-    assert re.findall(r"^\s*(\w+):", body, re.M) == [*common.IDENTITY_FIELDS, *common.METRIC_FIELDS]
+
+    def fields(interface: str) -> list[str]:
+        body = re.search(rf"export interface {interface} \{{(.*?)\n\}}", source, re.S).group(1)
+        return re.findall(r"^\s*(\w+):", body, re.M)
+
+    assert fields("H3CellMetrics") == [*common.IDENTITY_FIELDS, *common.METRIC_FIELDS]
+    assert fields("H3CellChange") == common.CHANGE_FIELDS
 
 
 def test_no_city_is_hardcoded_outside_the_config():
@@ -530,6 +595,7 @@ def test_metrics_file_is_consistent(city):
     assert set(data["provenance"]) == set(data["available_metrics"])
     limits = {"street_arborization_pct": (0, 100), "canopy_cover_pct": (0, 100), "impervious_pct": (0, 100)}
     limits |= {"ndvi_mean": (-1, 1), "lst_celsius": (15, 70), "priority_planting_score": (0, 100)}
+    limits |= {"green_change_pct": (-100, 100), "heat_change_delta_t": (-25, 25)}
     for metric, (low, high) in limits.items():
         assert all(v is None or low <= v <= high for v in columns.get(metric, []))
 
@@ -552,6 +618,25 @@ def test_canopy_cooling_matches_the_cells(city):
     cells = pd.DataFrame(data["columns"])
     assert data["canopy_cooling"] == export.canopy_cooling(cells, common.load_config()["bivariate_min_density"])
     assert 0 < data["canopy_cooling"]["low"] <= data["canopy_cooling"]["high"] < 2
+
+
+@CITIES
+def test_change_is_consistent(city):
+    data = json.loads((city.web_dir / f"{city.id}_metrics.json").read_text(encoding="utf-8"))
+    assert {k: v for k, v in data["tercile_breaks"].items() if k in common.CHANGE_FIELDS} == export.change_breaks(CONFIG, data["available_metrics"])
+    land = {k["kind"]: k for k in data["land_since"]}
+    assert set(land) == {"lost", "gained", "kept", "bare"}
+    assert sum(k["share_pct"] for k in land.values()) == pytest.approx(100, abs=0.3)
+    assert land["lost"]["heat_change_delta_t"] > land["kept"]["heat_change_delta_t"] > land["gained"]["heat_change_delta_t"]
+    cells = pd.DataFrame(data["columns"])
+    fine = cells[(cells["resolution"] == cells["resolution"].max()) & cells["green_change_pct"].notna()]
+    populated = fine[fine["population_density"] >= CONFIG["bivariate_min_density"]]
+    assert populated["green_change_pct"].mean() == pytest.approx(land["gained"]["share_pct"] - land["lost"]["share_pct"], abs=1)
+    neighborhoods = json.loads((city.web_dir / f"{city.id}_neighborhoods.json").read_text(encoding="utf-8"))["neighborhoods"]
+    means = fine.groupby("neighborhood_id")["green_change_pct"].mean()
+    for n in neighborhoods:
+        assert n["green_change_pct"] is None or n["green_change_pct"] == pytest.approx(means[n["id"]], abs=0.11)
+        assert n["green_then_pct"] is None or -0.2 <= n["green_then_pct"] + n["green_change_pct"] <= 100.2
 
 
 @CITIES

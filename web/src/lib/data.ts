@@ -28,6 +28,8 @@ export const METRIC_KEYS: readonly MetricKey[] = [
   "population_density",
   "income_tier",
   "priority_planting_score",
+  "green_change_pct",
+  "heat_change_delta_t",
 ];
 
 export interface CityData {

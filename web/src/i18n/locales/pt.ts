@@ -8,6 +8,7 @@ export const pt: Messages = {
   close: "Fechar",
   reload: "Recarregar",
   range: (from, to) => `${from} a ${to}`,
+  fromTo: (from, to) => `${from}, depois ${to}`,
   ofHundred: (score) => `${score} de 100`,
   ofFive: (group) => `${group} de 5`,
   cityMean: "Média da cidade",
@@ -48,6 +49,8 @@ export const pt: Messages = {
     lst_celsius: "Temp. da superfície",
     priority_planting_score: "Prioridade de plantio",
     income_tier: "Faixa de renda (1 a 5)",
+    green_change_pct: "Vegetação desde 2000",
+    heat_change_delta_t: "Temp. da superfície desde 2000",
   },
 
   layers: {
@@ -57,6 +60,7 @@ export const pt: Messages = {
     bivariate: { label: "Cobertura e calor", description: "As duas medidas divididas em três faixas (baixa, média e alta) na área habitada" },
     incomeHeat: { label: "Renda e calor", description: "Faixas de renda e temperatura da superfície, cada uma em três níveis" },
     priority: { label: "Prioridade de plantio", description: "Lugares quentes, populosos e com poucas árvores pontuam mais" },
+    change: { label: "Mudança desde 2000", description: "Onde o verde diminuiu ou aumentou e a superfície esquentou ou esfriou" },
     trees: { label: "Árvores mapeadas", description: "Árvores individuais registradas no OpenStreetMap" },
   },
 
@@ -109,10 +113,15 @@ export const pt: Messages = {
     right: "Para a direita:",
     leafier: "mais árvores",
     richer: "maior renda",
+    gotHotter: "esquentou mais",
+    gotGreener: "ganhou verde",
     shares: "Proporção dos hexágonos incluídos nas estatísticas",
     hotBare: "Quente, pouca vegetação",
     coolLeafy: "Fresco, arborizado",
     hotLeafy: "Quente, arborizado",
+    lostHotter: "Perdeu verde, esquentou",
+    littleChange: "Pouca mudança",
+    greenerCooler: "Ganhou verde, esfriou",
     hotShare: "Quentes, por renda:",
     hotShares: "Proporção dos hexágonos de cada nível de renda, entre os incluídos nas estatísticas, que estão na linha de cima",
     lowIncome: "Baixa",
@@ -206,7 +215,6 @@ export const pt: Messages = {
     degrees: (low, high) => `${low} a ${high}`,
     canopy: "Cobertura arbórea",
     heat: "Temp. da superfície vs. média",
-    change: (now, planted) => `${now}, depois ${planted}`,
     trees: (trees, meters) => `Para isso, seriam necessárias cerca de ${trees} árvores com copa de ${meters}\u00a0m de largura.`,
     caveat: "Estimativa para a superfície em manhãs da estação seca, com as árvores já crescidas. O ar esfria menos.",
     noData: "Não há dados de cobertura arbórea e temperatura aqui.",
@@ -242,6 +250,8 @@ export const pt: Messages = {
       uhi_anomaly_delta_t: "Temperatura da superfície vs. média da cidade",
       street_arborization_pct: "Faces de quadra com árvores",
       priority_planting_score: "Prioridade de plantio",
+      green_change_pct: "Vegetação desde 2000 (pontos percentuais)",
+      heat_change_delta_t: "Temperatura da superfície desde 2000",
       population: "Habitantes",
       cell_count: "Hexágonos",
     },
@@ -260,6 +270,20 @@ export const pt: Messages = {
     pair: (a, b) => `${a} e ${b}`,
     limits:
       "Os limites dos bairros são aproximados: cada hexágono é associado à localidade nomeada mais próxima, exceto quando o censo define o bairro.",
+  },
+
+  change: {
+    title: "O que mudou desde 2000",
+    finding: (then, now) => `Por volta de 2000, ${then} da área onde as pessoas moram tinha vegetação densa. Hoje são ${now}.`,
+    steady: (now) => `Onde as pessoas moram, a vegetação densa ainda cobre cerca de ${now} da área, como por volta de 2000, mas mudou de lugar.`,
+    warmed: (degrees) => `Onde o verde se perdeu, a superfície esquentou ${degrees}\u00a0°C a mais do que onde ele permaneceu.`,
+    warming: "Variação da temperatura da superfície (°C)",
+    lands: { lost: "Perdeu o verde", bare: "Sem verde", kept: "Manteve o verde", gained: "Ganhou verde" },
+    share: (share) => `${share} da área`,
+    places: "Onde mais se perdeu verde",
+    ground: (degrees) => `superfície ${degrees}`,
+    note: (then, now) =>
+      `Imagens de satélite de ${then} comparadas com as de ${now}, nas mesmas datas do ano. A temperatura é medida em relação às áreas que continuaram arborizadas, para descontar o aquecimento geral do clima.`,
   },
 
   week: {
@@ -356,6 +380,8 @@ export const pt: Messages = {
         "**Correlação:** uma relação forte entre cobertura arbórea e superfície mais fria não prova que as árvores sejam a única causa. Áreas construídas têm menos árvores e também mais asfalto.",
       planting:
         "**E se plantássemos aqui:** a estimativa compara lugares com mais e com menos cobertura arbórea dentro dos mesmos bairros, onde vivem pelo menos 1.000 pessoas por km². O valor menor vale para árvores plantadas entre as construções e ruas que já existem; o maior, para árvores no lugar de área construída. É um padrão da cidade de hoje, não um teste de plantio, e não considera se há espaço.",
+      change: (then, now, points, degrees) =>
+        `**Mudança desde 2000:** imagens de satélite de ${then} são comparadas com as de ${now}, cada manhã com outra de quase a mesma data do ano. Os satélites antigos enxergam as plantas de forma um pouco diferente, e isso é corrigido. A temperatura é medida em relação às áreas que continuaram arborizadas, por isso não inclui o aquecimento geral do clima. O mapa mostra como pouca mudança o que varia menos de ${points} pontos percentuais ou ${degrees}\u00a0°C, porque imagens dos mesmos anos já podem diferir nessa medida. Em algumas cidades, a área rural também está mais verde hoje, então um ganho nem sempre significa plantio. Os pixels são maiores que os da cobertura arbórea, então as duas porcentagens não são iguais.`,
       week: (trees) =>
         `**O calor desta semana:** os dois números são do mesmo lugar e da mesma hora. O sol aumenta a sensação térmica, e o valor na sombra desconta essa parte, porque as copas bloqueiam cerca de 80% do sol. A comparação imagina ${trees} árvores crescidas na rua, que é o que a meta conta. Ela não usa a cobertura arbórea, porque os lugares que cumprem a meta nem sempre têm mais cobertura. Estudos que também contam o calor de paredes e calçadas encontram diferenças maiores, então esta é uma estimativa cautelosa.`,
       canopy:
@@ -378,6 +404,7 @@ export const pt: Messages = {
     individualTrees: "Árvores individuais",
     censusTract: "Setor censitário (proporcional à área de cada hexágono H3)",
     thermalPixels: "Pixels termais de # m, reamostrados para # m",
+    oldThermalPixels: "# m (pixels termais de # a # m)",
     h3Cell: "Célula H3",
     climateGrid: "Ponto único da grade do modelo (resolução de ~# km)",
     syntheticCells: "Dados sintéticos em hexágonos H3",
@@ -390,6 +417,7 @@ export const pt: Messages = {
     medianImages: "Mediana de # imagens da estação seca.",
     surfaceNotAir: "Temperatura da superfície, não do ar.",
     mornings: "Baseado em # manhãs da estação seca.",
+    morningsOfBoth: "Baseado em # manhãs da estação seca de cada período, nas mesmas datas do ano.",
     builtUp: "Proporção da área classificada como construída.",
     priorityFormula: "Calor acima da média da cidade × densidade populacional × área sem cobertura arbórea.",
     priorityTop: "# é a pontuação máxima (hexágono de maior prioridade).",

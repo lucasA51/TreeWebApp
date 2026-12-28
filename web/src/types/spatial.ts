@@ -36,12 +36,19 @@ export interface H3CellMetrics {
   priority_planting_score: number; // Normalized [0, 100]: Heat Anomaly * Pop Density * (1 - Canopy)
 }
 
+/** What the pipeline adds to a cell about its past. Apart from `H3CellMetrics`, so that the locked contract stays as it is. */
+export interface H3CellChange {
+  green_change_pct: number; // Points of land under dense green vegetation, 2024-2026 minus 1999-2003 (Landsat)
+  heat_change_delta_t: number; // How much more the ground warmed than land that stayed wooded (°C)
+}
+
+type CellMetrics = H3CellMetrics & H3CellChange;
 export type CellIdentityKey = "h3_index" | "resolution" | "neighborhood_id" | "neighborhood_name";
-export type MetricKey = Exclude<keyof H3CellMetrics, CellIdentityKey>;
+export type MetricKey = Exclude<keyof CellMetrics, CellIdentityKey>;
 
 /** A loaded cell. A metric is null where its source has no value, or is not ingested yet. */
 export type H3CellRecord = Pick<H3CellMetrics, CellIdentityKey> & {
-  [K in MetricKey]: H3CellMetrics[K] | null;
+  [K in MetricKey]: CellMetrics[K] | null;
 };
 
 export interface Provenance {
@@ -71,21 +78,30 @@ export interface CanopyCooling {
   high: number;
 }
 
+/** What became of the land where people live, since the first period. The shares of all kinds add up to 100. */
+export interface LandSince {
+  kind: "lost" | "gained" | "kept" | "bare"; // its green. "bare" had none in either period
+  share_pct: number;
+  heat_change_delta_t: number | null; // as in H3CellChange
+}
+
 /** <city>_metrics.json: one array per field, all in the same cell order. */
 export interface MetricsFile {
   schema_version: 2;
   city_id: string;
   available_metrics: MetricKey[];
-  /** The two split points between low, middle and high thirds, for the bivariate scale. */
+  /** The two split points of a scale's three levels: between thirds, or for a change, where it counts as one. */
   tercile_breaks: Partial<Record<MetricKey, [number, number]>>;
   /** From the lowest income to the highest. Empty without income data, and absent from a copy stored before it was added. */
   income_groups?: IncomeGroup[];
   /** Null where the data shows no cooling, and absent from a copy stored before it was added. */
   canopy_cooling?: CanopyCooling | null;
+  /** Empty without images of both periods, and absent from a copy stored before it was added. */
+  land_since?: LandSince[];
   provenance: Partial<Record<MetricKey, Provenance>>;
   context_provenance: Record<string, Provenance>;
   columns: { [K in CellIdentityKey]: H3CellMetrics[K][] } & {
-    [K in MetricKey]?: (H3CellMetrics[K] | null)[];
+    [K in MetricKey]?: (CellMetrics[K] | null)[];
   };
 }
 
@@ -101,6 +117,9 @@ export interface NeighborhoodSummary {
   residents_near_trees_pct: number | null; // residents with enough trees around their home for the national goal
   tree_goal_gap_pct: number | null; // points below the goal's target_pct, or 0
   priority_planting_score: number | null;
+  green_then_pct: number | null; // land under dense green vegetation in the first period (Landsat)
+  green_change_pct: number | null; // points more or less than that now
+  heat_change_delta_t: number | null;
   top_priority_cells: string[]; // highest first
 }
 

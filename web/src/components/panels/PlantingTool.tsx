@@ -1,5 +1,6 @@
 import { type CSSProperties, useMemo } from "react";
-import { cssGradient, type Ramp, RAMPS, rampPosition } from "@/components/map/colorScale";
+import { type Ramp, RAMPS } from "@/components/map/colorScale";
+import { FromTo } from "@/components/panels/FromTo";
 import { NeighborhoodSelect } from "@/components/panels/NeighborhoodSelect";
 import type { I18n } from "@/i18n/createI18n";
 import { useI18n } from "@/i18n/useI18n";
@@ -23,29 +24,11 @@ interface ChangeProps {
 
 /** Where a value is on the map's own colors, now and with the added canopy. */
 function Change({ label, ramp, now, planted, format }: ChangeProps) {
-  const { t } = useI18n();
-  const [from, to] = [now, planted].map((value) => 100 * rampPosition(ramp, value)) as [number, number];
-  const changes = now !== planted;
   return (
     <div>
       <dt className="text-xs text-muted">{label}</dt>
       <dd>
-        <span className="sr-only">{changes ? t.planting.change(format(now), format(planted)) : format(now)}</span>
-        <span aria-hidden className="mt-1 flex items-center gap-3">
-          <span className="relative h-2 min-w-0 flex-1 rounded-xs" style={{ background: cssGradient(ramp) }}>
-            {changes && (
-              <>
-                <span className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-ink" style={{ left: `${Math.min(from, to)}%`, width: `${Math.abs(to - from)}%` }} />
-                <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-panel" style={{ left: `${from}%` }} />
-              </>
-            )}
-            <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink ring-2 ring-panel" style={{ left: `${to}%` }} />
-          </span>
-          <span className="w-32 shrink-0 text-right text-ui tabular-nums text-muted">
-            {changes && <>{format(now)} → </>}
-            <span className="font-semibold text-ink">{format(planted)}</span>
-          </span>
-        </span>
+        <FromTo ramp={ramp} from={now} to={planted} format={format} />
       </dd>
     </div>
   );

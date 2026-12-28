@@ -2,7 +2,7 @@ import type { FeatureCollection, Polygon } from "geojson";
 import { latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
 import { decodeMetrics, gridLevelAt } from "@/lib/data";
-import { BIVARIATE, bivariateClass, INCOME_HEAT, RAMPS, rampColor, rampStep } from "@/components/map/colorScale";
+import { BIVARIATE, bivariateClass, CHANGE, INCOME_HEAT, RAMPS, rampColor, rampStep } from "@/components/map/colorScale";
 import { HEX_LAYERS } from "@/components/map/layers";
 import { exportCells } from "@/lib/exportCells";
 import { pointsInArea } from "@/lib/geometry";
@@ -72,6 +72,14 @@ describe("colors", () => {
     const colorOf = (canopy: number, heat: number) => BIVARIATE[bivariateClass(canopy, heat, [40, 80], [-1, 1])];
     expect(colorOf(10, 5)).toEqual([222, 116, 229]);
     expect(colorOf(95, -5)).toEqual([55, 127, 69]);
+  });
+
+  it("gives cells that lost green and got hotter the red corner, and the opposite the turquoise one", () => {
+    const layer = HEX_LAYERS.find(({ id }) => id === "change")!;
+    const classOf = (green_change_pct: number | null, heat_change_delta_t: number | null) =>
+      layer.classOf({ green_change_pct, heat_change_delta_t } as H3CellRecord, { green_change_pct: [-10, 10], heat_change_delta_t: [-1.5, 1.5] });
+    expect([classOf(-30, 4), classOf(0, 0), classOf(30, -4), classOf(null, 4), classOf(-30, null)]).toEqual([6, 4, 2, null, null]);
+    expect([CHANGE[6], CHANGE[2]]).toEqual([[253, 47, 29], [21, 215, 224]]);
   });
 
   it("draws nothing for a cell without data, in every layer", () => {

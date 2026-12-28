@@ -12,6 +12,8 @@ export const en = {
   close: "Close",
   reload: "Reload",
   range: (from: string, to: string) => `${from} to ${to}`,
+  /** One value and the one that follows it. */
+  fromTo: (from: string, to: string) => `${from}, then ${to}`,
   ofHundred: (score: string) => `${score} of 100`,
   ofFive: (group: string) => `${group} of 5`,
   cityMean: "City mean",
@@ -52,6 +54,8 @@ export const en = {
     lst_celsius: "Ground temperature",
     priority_planting_score: "Planting priority",
     income_tier: "Income group, 1 to 5",
+    green_change_pct: "Green since 2000",
+    heat_change_delta_t: "Ground since 2000",
   },
 
   layers: {
@@ -61,6 +65,7 @@ export const en = {
     bivariate: { label: "Canopy and heat", description: "Both, in thirds of the populated area" },
     incomeHeat: { label: "Income and heat", description: "Income groups and ground temperature, each in three levels" },
     priority: { label: "Planting priority", description: "Hot, crowded places with little canopy score highest" },
+    change: { label: "Change since 2000", description: "Where green was lost or gained, and the ground got hotter or cooler" },
     trees: { label: "Mapped trees", description: "Single trees recorded in OpenStreetMap" },
   },
 
@@ -113,10 +118,15 @@ export const en = {
     right: "Right:",
     leafier: "more canopy",
     richer: "higher income",
+    gotHotter: "got hotter",
+    gotGreener: "got greener",
     shares: "Share of the hexagons that the statistics cover",
     hotBare: "Hot, bare",
     coolLeafy: "Cool, leafy",
     hotLeafy: "Hot, leafy",
+    lostHotter: "Less green, hotter",
+    littleChange: "Little change",
+    greenerCooler: "More green, cooler",
     hotShare: "Hot ground, by income:",
     hotShares: "Share of the hexagons of each income level, among those that the statistics cover, that are in the top row",
     lowIncome: "Low",
@@ -205,7 +215,6 @@ export const en = {
     degrees: (low: string, high: string) => `${low} to ${high}`,
     canopy: "Canopy cover",
     heat: "Ground vs. city mean",
-    change: (now: string, planted: string) => `${now}, then ${planted}`,
     trees: (trees: string, meters: string) => `That takes about ${trees} trees, each with a crown ${meters}\u00a0m wide.`,
     caveat: "An estimate for the ground on a dry-season morning, once the trees are grown. The air cools less.",
     noData: "There is no canopy and temperature data here.",
@@ -241,6 +250,8 @@ export const en = {
       uhi_anomaly_delta_t: "Ground temperature vs. city mean",
       street_arborization_pct: "Block faces with trees",
       priority_planting_score: "Planting priority",
+      green_change_pct: "Green since 2000 (points)",
+      heat_change_delta_t: "Ground temperature since 2000",
       population: "Residents",
       cell_count: "Hexagons",
     },
@@ -260,6 +271,20 @@ export const en = {
     hottestAndCoolest: "Hottest and coolest ground",
     pair: (a: string, b: string) => `${a} and ${b}`,
     limits: "Neighborhood limits are approximate: each hexagon belongs to the nearest named place, unless the census names one.",
+  },
+
+  change: {
+    title: "What changed since 2000",
+    finding: (then: string, now: string) => `Around 2000, ${then} of the land where people live was green. Now ${now} is.`,
+    steady: (now: string) => `Where people live, about ${now} of the land is green, as it was around 2000, but not in the same places.`,
+    warmed: (degrees: string) => `Where green was lost, the ground warmed ${degrees}\u00a0°C more than where it stayed.`,
+    warming: "Change in ground temperature (°C)",
+    lands: { lost: "Lost its green", bare: "Without green", kept: "Stayed green", gained: "Turned green" },
+    share: (share: string) => `${share} of the land`,
+    places: "Where the most green was lost",
+    ground: (degrees: string) => `ground ${degrees}`,
+    note: (then: string, now: string) =>
+      `Satellite images of ${then} against ${now}, from the same days of the year. Temperatures are measured against land that stayed wooded, to leave out the warming of the climate itself.`,
   },
 
   week: {
@@ -356,6 +381,8 @@ export const en = {
         "**Correlation:** a strong link between canopy and cooler ground doesn’t prove that trees are the only cause. Built-up areas have both fewer trees and more asphalt.",
       planting:
         "**What if we planted here:** the estimate compares places with more and less canopy inside the same neighborhoods, where at least 1,000 people live per km². The lower figure is for trees added among the buildings and streets that are there now, the higher one for trees in place of built-up ground. It is a pattern in today’s city, not a test of planting, and does not know whether there is room.",
+      change: (then: string, now: string, points: string, degrees: string) =>
+        `**Change since 2000:** satellite images of ${then} are compared with those of ${now}, each morning with one from nearly the same day of the year. Older satellites see plants a little differently, and that is corrected. Temperatures are measured against land that stayed wooded, so the general warming of the climate is not in them. The map shows less than ${points} points or ${degrees}\u00a0°C as little change, because images of the same years can differ by that much. In some cities the countryside is greener now too, so a gain does not always mean planting. The pixels are larger than those of canopy cover, so the two percentages are not the same.`,
       week: (trees: string) =>
         `**Heat this week:** both numbers are for the same place and hour. The sun adds to how hot it feels, and the shade figure takes that part out, because tree crowns hold back about 80% of the sun. It pictures ${trees} grown trees on the street, which is what the goal counts. It does not use canopy cover, because places that meet the goal do not always have more of it. Studies that also count heat from walls and pavement find larger differences, so this one is cautious.`,
       canopy:
@@ -382,6 +409,7 @@ export const en = {
     individualTrees: "Individual trees",
     censusTract: "Census tract, area-weighted to H3",
     thermalPixels: "# m thermal, resampled to # m",
+    oldThermalPixels: "# m, thermal # to # m",
     h3Cell: "H3 cell",
     climateGrid: "One point, model grid of about # km",
     syntheticCells: "Synthetic, on H3 cells",
@@ -394,6 +422,7 @@ export const en = {
     medianImages: "Dry-season median of # images.",
     surfaceNotAir: "Ground surface temperature, not air temperature.",
     mornings: "# dry-season mornings.",
+    morningsOfBoth: "# dry-season mornings of each period, from the same days of the year.",
     builtUp: "Share of land classified as built-up.",
     priorityFormula: "Heat above the city mean x population density x land without canopy.",
     priorityTop: "# is the highest cell.",

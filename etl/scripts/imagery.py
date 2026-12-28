@@ -39,11 +39,16 @@ MAX_STACK_BYTES = 2_000_000_000  # of the images held in memory at once. Larger 
 COMPOSITE_VERSION = 3  # raise when the compositing changes, so cached rasters are rebuilt
 logging.getLogger("rasterio").setLevel(logging.ERROR)  # it warns about every nodata pixel
 
-WORLDCOVER_BUILT, WORLDCOVER_WATER = 50, 80
+WORLDCOVER_TREES, WORLDCOVER_BUILT, WORLDCOVER_WATER = 10, 50, 80
 SCL_CLEAR = (4, 5, 6, 7)  # vegetation, bare, water, unclassified
 QA_CLOUDY = 0b11111  # Landsat QA_PIXEL bits: fill, dilated cloud, cirrus, cloud, cloud shadow
-# Landsat band 10 thermal constants (USGS), by satellite
-PLANCK = {"landsat-8": (774.8853, 1321.0789), "landsat-9": (799.0284, 1329.2405)}
+# Constants of the thermal band (USGS), by Landsat satellite
+PLANCK = {
+    "landsat-5": (607.76, 1260.56),
+    "landsat-7": (666.09, 1282.71),
+    "landsat-8": (774.8853, 1321.0789),
+    "landsat-9": (799.0284, 1329.2405),
+}
 MAX_WATER_SHARE = 0.1  # of an LST pixel, before it is treated as water
 
 GDAL_OPTIONS = {
@@ -204,7 +209,7 @@ def landsat_clear(scene: dict, token: str, grid: PixelGrid) -> np.ndarray:
 
 
 def landsat_celsius(scene: dict, token: str, grid: PixelGrid, landcover: np.ndarray) -> np.ndarray:
-    """Surface temperature of one scene, with USGS's emissivity gaps filled.
+    """Surface temperature of one scene, with USGS's emissivity gaps filled. `landcover` is any map of land classes.
 
     The USGS product has no value where the ASTER emissivity map has holes. In cloudy tropical cities
     those are large, and at the same place in every scene. The other inputs USGS publishes are intact
@@ -215,7 +220,7 @@ def landsat_celsius(scene: dict, token: str, grid: PixelGrid, landcover: np.ndar
     def band(name: str, scale: float) -> np.ndarray:
         return grid.read(f"{scene['assets'][name]['href']}?{token}", Resampling.nearest) * np.float32(scale)
 
-    kelvin = band("lwir11", 0.00341802)
+    kelvin = band("lwir11" if "lwir11" in scene["assets"] else "lwir", 0.00341802)
     gap = kelvin == 0
     kelvin += 149
 

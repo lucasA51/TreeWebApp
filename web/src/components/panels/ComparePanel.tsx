@@ -3,6 +3,7 @@ import { cssColor, type Ramp, RAMPS, rampColor } from "@/components/map/colorSca
 import { NeighborhoodSelect } from "@/components/panels/NeighborhoodSelect";
 import type { I18n } from "@/i18n/createI18n";
 import { useI18n } from "@/i18n/useI18n";
+import { MIN_RESIDENTS } from "@/lib/change";
 import { useMapStore } from "@/store/useMapStore";
 import type { NeighborhoodSummary, TreeGoalProgress } from "@/types/spatial";
 
@@ -34,7 +35,7 @@ interface Row {
   goal?: number;
 }
 
-const rows = ({ t: { compare: t }, integer, fixed, metric }: I18n, goal: TreeGoalProgress | undefined): Row[] => {
+const rows = ({ t: { compare: t }, integer, fixed, signed, metric }: I18n, goal: TreeGoalProgress | undefined, hasPast: boolean): Row[] => {
   const percent = (value: number) => `${fixed(value, 0)}%`;
   const score = (value: number) => fixed(value, 0);
   const heat = (value: number) => metric("uhi_anomaly_delta_t", value);
@@ -49,6 +50,12 @@ const rows = ({ t: { compare: t }, integer, fixed, metric }: I18n, goal: TreeGoa
         ] satisfies Row[])
       : []),
     { key: "priority_planting_score", label: t.rows.priority_planting_score, format: score, range: [0, 100], ramp: RAMPS.priority },
+    ...(hasPast
+      ? ([
+          { key: "green_change_pct", label: t.rows.green_change_pct, format: (value) => signed(value, 0), range: [-50, 50] },
+          { key: "heat_change_delta_t", label: t.rows.heat_change_delta_t, format: (value) => metric("heat_change_delta_t", value), range: [-6, 6] },
+        ] satisfies Row[])
+      : []),
     { key: "population", label: t.rows.population, format: integer },
     { key: "cell_count", label: t.rows.cell_count, format: integer },
   ];
@@ -80,8 +87,6 @@ function verdict({ t: { compare: t }, integer, fixed, data }: I18n, a: Neighborh
   if (Math.abs(heat) < 0.05) return t.asHot(nameA, nameB, canopyText);
   return (heat > 0 ? t.hotter : t.cooler)(nameA, nameB, fixed(Math.abs(heat), 1), canopyText);
 }
-
-const MIN_RESIDENTS = 2000; // the extremes are otherwise places of a few hexagons where hardly anyone lives
 
 /** Pairs worth a look: the city's own extremes. */
 function suggestPairs(neighborhoods: readonly NeighborhoodSummary[]) {
@@ -163,7 +168,7 @@ export function ComparePanel() {
             </tr>
           </thead>
           <tbody>
-            {rows(i18n, goal).map(({ key, label, format, range, ramp, goal }) => (
+            {rows(i18n, goal, cityData.metrics.available_metrics.includes("green_change_pct")).map(({ key, label, format, range, ramp, goal }) => (
               <tr key={key} className="border-t border-line">
                 <th scope="row" className="py-2 pr-1 text-left text-xs font-normal text-muted">
                   {label}

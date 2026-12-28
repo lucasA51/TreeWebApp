@@ -50,7 +50,7 @@ python etl/scripts/02_build_h3_grid.py
 python etl/scripts/03_export_tiles.py
 ```
 
-Each script accepts `--city <id>`. Step 1 takes a few minutes the first time, mostly for satellite images, and reuses those composites after that.
+Each script accepts `--city <id>`. Step 1 takes a few minutes for each city the first time, mostly for satellite images, and reuses those composites after that.
 
 | Data | Source | If unreachable |
 | --- | --- | --- |
@@ -61,6 +61,7 @@ Each script accepts `--city <id>`. Step 1 takes a few minutes the first time, mo
 | Population | IBGE Censo 2022, by census tract | Empty |
 | NDVI and canopy | Sentinel-2, dry-season median | Empty |
 | Ground temperature | Landsat 8/9, dry-season mornings | Empty |
+| Green and ground temperature since 2000 | Landsat 5/7 against 8/9, the same dry-season days | No change layer |
 | Built-up area and water | ESA WorldCover 2021 | Empty, and so is all satellite data |
 | Monthly climate | Open-Meteo archive (ECMWF reanalysis) | No climate chart |
 | Individual trees | OpenStreetMap by Overpass | OpenStreetMap by Overture Maps |
@@ -83,6 +84,7 @@ Street trees are the only metric with sample data. When it is used, `is_fixture`
 - **Income group** ranks a city's hexagons by the average monthly income of household heads, from 1 for the lowest to 5 for the highest, so that each group has a fifth of the residents. Hexagons with fewer than `min_income_households` households have none. IBGE's average leaves out heads without an income. The groups compare places within one city, not people or cities. The income and heat layer joins groups 1 and 2 as low income and 4 and 5 as high, against the same thirds of ground temperature as the canopy and heat layer. "Trees and heat by income", under Compare, averages canopy and heat over the residents of each group, not over its land.
 - **Streets** come from the addresses that the census listed. Each street is listed once in every neighborhood that its addresses name, and namesakes more than about 2 km apart are listed separately. The register has no accents, so the pipeline takes the spelling from OpenStreetMap. Streets without a name are left out.
 - **What if we planted here?**, under Priorities, adds canopy to a neighborhood or to selected hexagons and estimates how much cooler the ground would be. The map shows the same estimate until the canopy is removed again. `canopy_cooling` in `<city>_metrics.json` holds the degrees for each 10 points of canopy, as two slopes over the small hexagons with at least `bivariate_min_density` residents per km², each compared with the mean of its own neighborhood. `low` holds the built-up share constant, for trees among the buildings that are there now. `high` does not, for trees in place of built-up ground. The two are not a confidence interval, and both describe a pattern in today's city, not a test of planting. The map uses their middle. The number of trees assumes crowns 8 m wide that do not overlap, and hexagons without water. Air cools less than the ground: a review found [about 0.3 °C for each 10% of canopy](https://wri.org/insights/urban-trees-cooling-potential).
+- **Change since 2000** compares Landsat images of 1999 to 2003 with those of each city's `imagery` period. It has its own map layer, a section under Compare, and the fields of `H3CellChange`. `green_change_pct` is the change in the share of land with NDVI of 0.6 or more. A pixel only counts as changed if its NDVI also moved by 0.1. `heat_change_delta_t` is how much more the ground warmed than the municipality's land that stayed wooded, so it leaves out the warming of the climate. To compare like with like, each image has one in the other period from within 5 days of the same date in the year, and the NDVI of Landsat 5 and 7 is converted to that of Landsat 8 and 9 (`NDVI_TO_NEW` in `change.py`, measured where both flew in 2013 to 2017). After that, 9 in 10 hexagons seen by an old and a new satellite in the same years differ by less than about 10 points and 1.7 °C, so the map calls less than 10 points or 1.5 °C little change (`limits` in `cities.yaml`). A shift of 0.01 in NDVI moves a city's early green by about 1 point, so the app only names a trend for a whole city from 3 points on. A gain is not always planting. At the same dates, the municipality's land without buildings has the same median NDVI in both periods in São Luís, Teresina and Belém, but is now 0.03 greener in Rio de Janeiro, 0.04 in São Paulo and 0.06 in Cuiabá, where it has been greener in every year checked since 2014. Whatever causes that may also add green inside these three cities, and hide some of what they lost. The pixels are 30 m wide, against 10 m for canopy cover, so the two percentages differ.
 - **Heat this week**, under Climate, compares how hot each of the next seven days feels in the sun and under street trees, in the hour that feels hottest. It is the only part of the app that needs a service at run time: the browser asks [Open-Meteo's forecast API](https://open-meteo.com/en/docs) directly, without a key, for the middle of the city, neighborhood or street, rounded to about 1 km. Nothing is stored, so it does not work offline. The sun figure is Open-Meteo's `apparent_temperature`. The shade figure takes out the part that the sun adds, by [the formula Open-Meteo uses](https://github.com/open-meteo/open-meteo/blob/main/Sources/App/Helper/Meteorology.swift), because [crowns measured in the state of São Paulo](https://revistapesquisa.fapesp.br/en/a-method-for-measuring-shade/) held back 76% to 89% of the sun. That formula counts only strong sun, so on cloudy days the two figures are the same. The difference is cautious: it leaves out heat from walls and pavement and the slight cooling of the air. The comparison pictures the 3 trees that the national goal counts, not a canopy figure, because in São Luís, Belém and São Paulo the neighborhoods that meet the goal have less canopy than the others.
 - **Neighborhood figures** are averages over a neighborhood's small hexagons, except street arborization, which counts its block faces, and residents near trees, which counts its residents. Neighborhoods come from the census where it names them, and São Paulo's are its 96 official districts. São Luís has neither, so each hexagon belongs to the nearest named place and the limits are approximate. The same goes for rural hexagons in any city.
 
@@ -107,7 +109,7 @@ cd web && npm run typecheck && npm run lint && npm test && npm run build
 python -m pytest etl/tests     # from the repository root, after an export
 ```
 
-The field list in `web/src/types/spatial.ts` is the data contract, and a test fails if the pipeline drifts from it.
+The field lists `H3CellMetrics` and `H3CellChange` in `web/src/types/spatial.ts` are the data contract, and a test fails if the pipeline drifts from it.
 
 ## License
 
@@ -120,4 +122,4 @@ The code is under the [MIT License](LICENSE). The license does not cover the dat
 | Sentinel-2 | [Copernicus Sentinel data terms](https://ads.atmosphere.copernicus.eu/licences/ec-sentinel) | Contains modified Copernicus Sentinel data 2024–2026 |
 | ESA WorldCover 2021 | [CC BY 4.0](https://worldcover2021.esa.int/download) | © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium |
 | Open-Meteo | [CC BY 4.0](https://open-meteo.com/en/licence); its free API is for non-commercial use | Weather data by [Open-Meteo.com](https://open-meteo.com/) |
-| Landsat 8/9 | [Public domain](https://usgs.gov/faqs/are-landsat-data-cloud-still-considered-be-within-public-domain) | USGS |
+| Landsat 5/7/8/9 | [Public domain](https://usgs.gov/faqs/are-landsat-data-cloud-still-considered-be-within-public-domain) | USGS |

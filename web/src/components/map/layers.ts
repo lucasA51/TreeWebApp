@@ -1,9 +1,9 @@
 import type { CityData } from "@/lib/data";
-import { BIVARIATE, bivariateClass, INCOME_HEAT, incomeHeatClass, RAMPS, rampColor, rampStep, rampSteps, type Ramp, type Rgb } from "@/components/map/colorScale";
+import { BIVARIATE, bivariateClass, CHANGE, INCOME_HEAT, incomeHeatClass, RAMPS, rampColor, rampStep, rampSteps, type Ramp, type Rgb } from "@/components/map/colorScale";
 import type { NamedMetric } from "@/i18n/createI18n";
 import type { H3CellRecord, MetricKey, MetricsFile } from "@/types/spatial";
 
-export type HexLayerId = "arborization" | "canopy" | "heat" | "bivariate" | "incomeHeat" | "priority";
+export type HexLayerId = "arborization" | "canopy" | "heat" | "bivariate" | "incomeHeat" | "priority" | "change";
 export type LayerId = HexLayerId | "trees";
 
 /** Individual trees are drawn from this zoom on. Below it, only the hexagons are. */
@@ -18,7 +18,7 @@ interface LayerInfo {
 
 /** A 3 x 3 scale of heat, from bottom to top, against another measure, from left to right. */
 export interface Matrix {
-  across: "canopy" | "income";
+  across: "canopy" | "income" | "change";
   colors: readonly Rgb[]; // by 3 x heat third + the other measure's level
 }
 
@@ -77,6 +77,11 @@ const bivariateClassOf: HexLayer["classOf"] = ({ canopy_cover_pct: canopy, uhi_a
 const incomeHeatClassOf: HexLayer["classOf"] = ({ income_tier: tier, uhi_anomaly_delta_t: heat }, breaks) =>
   tier === null || heat === null || !breaks.uhi_anomaly_delta_t ? null : incomeHeatClass(tier, heat, breaks.uhi_anomaly_delta_t);
 
+const changeClassOf: HexLayer["classOf"] = ({ green_change_pct: green, heat_change_delta_t: heat }, breaks) =>
+  green === null || heat === null || !breaks.green_change_pct || !breaks.heat_change_delta_t
+    ? null
+    : bivariateClass(green, heat, breaks.green_change_pct, breaks.heat_change_delta_t);
+
 const matrixLayer = (id: HexLayerId, metrics: readonly NamedMetric[], legend: Matrix, classOf: HexLayer["classOf"]): HexLayer => ({
   id,
   metrics,
@@ -99,6 +104,7 @@ export const HEX_LAYERS: readonly HexLayer[] = [
   matrixLayer("bivariate", ["canopy_cover_pct", "uhi_anomaly_delta_t"], { across: "canopy", colors: BIVARIATE }, bivariateClassOf),
   matrixLayer("incomeHeat", ["income_tier", "uhi_anomaly_delta_t"], { across: "income", colors: INCOME_HEAT }, incomeHeatClassOf),
   rampLayer("priority", ["priority_planting_score"], { leftOut: 0 }),
+  matrixLayer("change", ["green_change_pct", "heat_change_delta_t"], { across: "change", colors: CHANGE }, changeClassOf),
 ];
 
 export const TREES_LAYER: LayerInfo & { id: "trees" } = {

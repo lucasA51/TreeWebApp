@@ -9,6 +9,7 @@
   places / roads / water / parks.parquet   Overture Maps (OpenStreetMap)
   climate.json      monthly climate         Open-Meteo archive (climate.py)
   ndvi / lst / landcover.tif               Sentinel-2, Landsat 8/9, ESA WorldCover (imagery.py)
+  ndvi_then / ndvi_now / lst_change.tif    Landsat 5 to 9, since the 2000s (change.py)
   provenance.json   where each came from, and whether it is sample data
 
 Only street trees have sample data. Any other source that is unavailable is left out, and its
@@ -42,10 +43,11 @@ import shapely
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+import change
 import climate
 import imagery
 import streets
-from common import WGS84, City, SourceUnavailable, fold, load_config, log, parse_args, read_json, select_cities, slugify, write_json
+from common import CHANGE_FIELDS, WGS84, City, SourceUnavailable, fold, load_config, log, parse_args, read_json, select_cities, slugify, write_json
 
 CONTEXT_PADDING_DEG = 0.4  # basemap context drawn around the city. The map stops here too: MARGIN_DEG in MapView.tsx
 # Columns of IBGE's income table: household heads, and the mean monthly income of those with any.
@@ -550,7 +552,7 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
 
     # Satellite composites. Temperature needs the land cover's water mask.
     city.raw_dir.mkdir(parents=True, exist_ok=True)
-    options = config["imagery"]
+    options = config["imagery"] | {"change": config["change"]}
     grid = imagery.PixelGrid.around(boundary, city.epsg)
     with rasterio.Env(**imagery.GDAL_OPTIONS):
         landcover = attempt("ESA WorldCover", lambda: imagery.fetch_landcover(city, grid, sources))
@@ -566,6 +568,12 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
             )
             if lst:
                 record(["lst_celsius", "uhi_anomaly_delta_t"], lst)
+            changes = attempt(
+                "Landsat since the 2000s",
+                lambda: change.fetch_change(session, city, boundary, grid, sources, options["change"], options["canopy_ndvi_threshold"]),
+            )
+            if changes:
+                record(CHANGE_FIELDS, changes)
 
     years = config["climate"]
     hourly = attempt("Open-Meteo", lambda: climate.fetch_hourly(session, city, sources["climate_archive"], years))
@@ -595,6 +603,7 @@ def fetch_city(city: City, config: dict[str, Any], offline: bool) -> None:
         )
 
     rasters = {"ndvi.tif": "ndvi_mean", "lst.tif": "lst_celsius", "landcover.tif": "impervious_pct"}
+    rasters |= {f"{name}.tif": CHANGE_FIELDS[0] for name in change.RASTERS}
     for name, metric in rasters.items():
         if metric not in provenance:
             (city.raw_dir / name).unlink(missing_ok=True)
