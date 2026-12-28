@@ -65,6 +65,12 @@ export interface IncomeGroup {
   residents_near_trees_pct: number | null; // as in NeighborhoodSummary
 }
 
+/** How much cooler the ground is per 10 points more canopy, in °C: with the built-up share held constant, or not. */
+export interface CanopyCooling {
+  low: number;
+  high: number;
+}
+
 /** <city>_metrics.json: one array per field, all in the same cell order. */
 export interface MetricsFile {
   schema_version: 2;
@@ -74,6 +80,8 @@ export interface MetricsFile {
   tercile_breaks: Partial<Record<MetricKey, [number, number]>>;
   /** From the lowest income to the highest. Empty without income data, and absent from a copy stored before it was added. */
   income_groups?: IncomeGroup[];
+  /** Null where the data shows no cooling, and absent from a copy stored before it was added. */
+  canopy_cooling?: CanopyCooling | null;
   provenance: Partial<Record<MetricKey, Provenance>>;
   context_provenance: Record<string, Provenance>;
   columns: { [K in CellIdentityKey]: H3CellMetrics[K][] } & {

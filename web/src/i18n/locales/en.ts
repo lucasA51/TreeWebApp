@@ -194,6 +194,27 @@ export const en = {
     note: "Each group is the places where a fifth of the residents live. It ranks places, so a poor household in a rich area counts with the area.",
   },
 
+  planting: {
+    title: "What if we planted here?",
+    choose: "Choose a neighborhood",
+    chooseHint: "Or pick hexagons on the map.",
+    added: "Canopy to add",
+    points: (count: number, total: string) => `${total} ${count === 1 ? "point" : "points"}`,
+    perTen: (degrees: string) => `Here, each 10 points more canopy could cool the ground by about ${degrees}\u00a0°C.`,
+    finding: (now: string, planted: string, degrees: string) => `With ${planted} canopy instead of ${now}, the ground here would be about ${degrees}\u00a0°C cooler.`,
+    degrees: (low: string, high: string) => `${low} to ${high}`,
+    canopy: "Canopy cover",
+    heat: "Ground vs. city mean",
+    change: (now: string, planted: string) => `${now}, then ${planted}`,
+    trees: (trees: string, meters: string) => `That takes about ${trees} trees, each with a crown ${meters}\u00a0m wide.`,
+    caveat: "An estimate for the ground on a dry-season morning, once the trees are grown. The air cools less.",
+    noData: "There is no canopy and temperature data here.",
+    showMap: "See it on the map",
+    notice: (count: number, points: string) => `Estimate: ${points} ${count === 1 ? "point" : "points"} more canopy`,
+    stop: "Remove the added canopy",
+    estimated: "Estimated, with the added canopy",
+  },
+
   priorities: {
     label: "Planting priorities",
     title: "Where planting matters most",
@@ -314,6 +335,8 @@ export const en = {
         "**Between cities:** heat is relative to each city’s own mean and priority to its own top hexagon, so neither says which city is hotter or needs trees more. The satellite images can also be from different months.",
       correlation:
         "**Correlation:** a strong link between canopy and cooler ground doesn’t prove that trees are the only cause. Built-up areas have both fewer trees and more asphalt.",
+      planting:
+        "**What if we planted here:** the estimate compares places with more and less canopy inside the same neighborhoods, where at least 1,000 people live per km². The lower figure is for trees added among the buildings and streets that are there now, the higher one for trees in place of built-up ground. It is a pattern in today’s city, not a test of planting, and does not know whether there is room.",
       canopy:
         "**Canopy cover** is any dense green vegetation, so it can include tall grass and crops, and misses trees that have dropped their leaves.",
     },

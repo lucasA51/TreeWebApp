@@ -197,6 +197,27 @@ export const es: Messages = {
     note: "Cada nivel reúne los lugares donde vive una quinta parte de la población. Se comparan lugares: un hogar pobre en una zona rica cuenta en el nivel de la zona.",
   },
 
+  planting: {
+    title: "¿Y si plantáramos aquí?",
+    choose: "Elige un barrio",
+    chooseHint: "O selecciona hexágonos en el mapa.",
+    added: "Cobertura que se añade",
+    points: (count, total) => `${total} ${count === 1 ? "punto porcentual" : "puntos porcentuales"}`,
+    perTen: (degrees) => `Aquí, cada 10 puntos porcentuales más de cobertura arbórea podrían enfriar la superficie unos ${degrees}\u00a0°C.`,
+    finding: (now, planted, degrees) => `Con una cobertura arbórea del ${planted} en lugar del ${now}, la superficie aquí estaría unos ${degrees}\u00a0°C más fresca.`,
+    degrees: (low, high) => `${low} a ${high}`,
+    canopy: "Cobertura arbórea",
+    heat: "Temp. de la superficie vs. media",
+    change: (now, planted) => `${now}, después ${planted}`,
+    trees: (trees, meters) => `Para eso harían falta unos ${trees} árboles con una copa de ${meters}\u00a0m de ancho.`,
+    caveat: "Estimación para la superficie en mañanas de la estación seca, con los árboles ya crecidos. El aire se enfría menos.",
+    noData: "Aquí no hay datos de cobertura arbórea y temperatura.",
+    showMap: "Ver en el mapa",
+    notice: (count, points) => `Estimación: ${points} ${count === 1 ? "punto porcentual" : "puntos porcentuales"} más de cobertura`,
+    stop: "Quitar la cobertura añadida",
+    estimated: "Estimación, con la cobertura añadida",
+  },
+
   priorities: {
     label: "Prioridades de plantación",
     title: "Dónde plantar marca la mayor diferencia",
@@ -316,6 +337,8 @@ export const es: Messages = {
         "**Entre ciudades:** el calor es relativo a la media de cada ciudad, y la prioridad, al hexágono de mayor puntuación de esa ciudad. Ninguno de los dos dice qué ciudad es más calurosa o necesita más árboles. Las imágenes de satélite también pueden ser de meses distintos.",
       correlation:
         "**Correlación:** una relación fuerte entre la cobertura arbórea y una superficie más fresca no demuestra que los árboles sean la única causa. Las zonas urbanizadas tienen menos árboles y también más asfalto.",
+      planting:
+        "**Y si plantáramos aquí:** la estimación compara lugares con más y con menos cobertura arbórea dentro de los mismos barrios, donde viven al menos 1.000 personas por km². El valor menor corresponde a árboles plantados entre los edificios y calles que ya existen; el mayor, a árboles en lugar de suelo urbanizado. Es un patrón de la ciudad actual, no un ensayo de plantación, y no considera si hay espacio.",
       canopy:
         "**Cobertura arbórea** es cualquier vegetación verde y densa. Puede incluir pasto alto y cultivos, y no detecta los árboles que han perdido las hojas.",
     },

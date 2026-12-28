@@ -4,9 +4,10 @@ import { type HexLayer, type HexLayerId, type LayerId, topLayer } from "@/compon
 import type { Messages } from "@/i18n/locales/en";
 import type { CityData } from "@/lib/data";
 import { boundsOf, type Camera } from "@/lib/geometry";
+import { plantCell } from "@/lib/planting";
 import { formatLink, type SharedView } from "@/lib/shareLink";
 import type { Street } from "@/lib/streets";
-import type { Bounds, CityConfig, CityIndex, ClimateSeries, H3CellMetrics, H3CellRecord } from "@/types/spatial";
+import type { Bounds, CityConfig, CityIndex, ClimateSeries, H3CellMetrics, H3CellRecord, MetricKey } from "@/types/spatial";
 import type { Histogram } from "@/workers/statsEngine";
 
 export interface LayerSettings {
@@ -49,6 +50,8 @@ export interface MapState {
   hoveredId: string | null;
   hoverSource: HoverSource;
   selectedIds: ReadonlySet<string>;
+  /** Points of canopy that the planting tool adds to the chosen area. */
+  addedCanopy: number;
   /** How the cells in scope spread over a layer's legend. */
   histogram: Histogram | null;
   error: ErrorKey | null;
@@ -76,10 +79,12 @@ export interface MapState {
   setHovered: (id: string | null, source: HoverSource) => void;
   setSelected: (ids: Iterable<string>) => void;
   toggleSelected: (id: string) => void;
+  setAddedCanopy: (points: number) => void;
   setHistogram: (histogram: Histogram | null) => void;
   setError: (error: ErrorKey) => void;
 }
 
+const PLANTED_METRICS: readonly MetricKey[] = ["canopy_cover_pct", "uhi_anomaly_delta_t", "priority_planting_score"];
 const NO_PINS: Pins = [null, null];
 const HEX_LAYER_IDS: readonly HexLayerId[] = ["arborization", "canopy", "heat", "bivariate", "incomeHeat", "priority"];
 /** What belongs to one city. Layer settings carry over to the next. */
@@ -94,6 +99,7 @@ const NO_CITY = {
   focus: null,
   hoveredId: null,
   selectedIds: new Set<string>(),
+  addedCanopy: 0,
   histogram: null,
   error: null,
 } satisfies Partial<MapState>;
@@ -179,6 +185,7 @@ export const useMapStore = create<MapState>()((set) => ({
       if (!selectedIds.delete(id)) selectedIds.add(id);
       return { selectedIds };
     }),
+  setAddedCanopy: (addedCanopy) => set({ addedCanopy }),
   setHistogram: (histogram) => set({ histogram }),
   setError: (error) => set({ error }),
 }));
@@ -187,6 +194,41 @@ export const useMapStore = create<MapState>()((set) => ({
 export const cellsOfStreet = ({ points }: Street, { finestResolution }: CityData): string[] => [
   ...new Set(points.map(([lng, lat]) => latLngToCell(lat, lng, finestResolution))),
 ];
+
+type AreaState = Pick<MapState, "cityData" | "neighborhoodId" | "selectedIds">;
+
+/** Whether the planting tool has somewhere to plant: the selected hexagons, or else the chosen neighborhood. */
+const hasPlantingArea = ({ neighborhoodId, selectedIds }: AreaState) => selectedIds.size > 0 || neighborhoodId !== null;
+
+// Without an area nothing is planted, and the next one starts from what is there now.
+useMapStore.subscribe((state) => {
+  if (state.addedCanopy > 0 && !hasPlantingArea(state)) state.setAddedCanopy(0);
+});
+
+/** The hexagons to plant, of every size that the map can show. */
+export function plantingCells({ cityData, neighborhoodId, selectedIds }: AreaState): H3CellRecord[] {
+  if (!cityData) return [];
+  if (selectedIds.size > 0) return [...selectedIds].flatMap((id) => cityData.cells.get(id) ?? []);
+  return neighborhoodId === null ? [] : [...cityData.cells.values()].filter((cell) => cell.neighborhood_id === neighborhoodId);
+}
+
+type Planted = ReadonlyMap<string, H3CellRecord>;
+const NOTHING_PLANTED: Planted = new Map();
+let lastPlanted: { state: MapState; planted: Planted } | null = null;
+
+/** The planted hexagons with their estimated values, by H3 index. The same map until something about it changes. */
+export function selectPlanted(state: MapState): Planted {
+  const cooling = state.cityData?.metrics.canopy_cooling;
+  if (state.addedCanopy === 0 || !cooling) return NOTHING_PLANTED;
+  const last = lastPlanted;
+  if (last && (["cityData", "neighborhoodId", "selectedIds", "addedCanopy"] as const).every((key) => last.state[key] === state[key])) return last.planted;
+  const planted = new Map(plantingCells(state).map((cell) => [cell.h3_index, plantCell(cell, state.addedCanopy, cooling)]));
+  lastPlanted = { state, planted };
+  return planted;
+}
+
+/** Whether the colors on the map depend on canopy or heat, so that planting changes them. */
+export const selectShowsPlanting = (state: MapState): boolean => selectTopLayer(state)?.metrics.some((metric) => PLANTED_METRICS.includes(metric)) ?? false;
 
 /** What the page shows, as the end of its address. */
 export const selectLink = ({ activeCityId, layers, camera, neighborhoodId, street }: MapState): string =>
@@ -207,6 +249,6 @@ export const selectTopLayer = ({ cityData, layers }: MapState): HexLayer | undef
 export const selectIsLoading = ({ cityData, error }: MapState) => cityData === null && error === null;
 export const selectHasFailed = ({ cityData, error }: MapState) => cityData === null && error !== null;
 
-/** The cell under the pointer, on the map or on a chart, or the one last tapped. */
-export const selectHoveredCell = ({ cityData, hoveredId }: MapState): H3CellRecord | undefined =>
-  hoveredId ? cityData?.cells.get(hoveredId) : undefined;
+/** The cell under the pointer, on the map or on a chart, or the one last tapped. If it is planted, with its estimated values. */
+export const selectHoveredCell = (state: MapState): H3CellRecord | undefined =>
+  state.hoveredId ? (selectPlanted(state).get(state.hoveredId) ?? state.cityData?.cells.get(state.hoveredId)) : undefined;

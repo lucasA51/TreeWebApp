@@ -212,6 +212,27 @@ def income_groups(cells: pd.DataFrame) -> list[dict[str, Any]]:
     return groups
 
 
+def canopy_cooling(cells: pd.DataFrame, min_density: float) -> dict[str, float] | None:
+    """How much cooler the ground is per 10 points of canopy, among the populated cells of one neighborhood.
+
+    Comparing within neighborhoods leaves out what sets one part of the city apart from another, such as the sea or a
+    hill. `low` also holds the built-up share constant: trees among the same buildings and streets. `high` does not:
+    trees that stand where the ground would otherwise be built up. None where the data shows no cooling.
+    """
+    populated = (cells["resolution"] == cells["resolution"].max()) & (cells["population_density"] >= min_density)
+    values = cells.loc[populated, ["neighborhood_id", *BIVARIATE_METRICS, "impervious_pct"]].dropna()
+    inside = values.drop(columns="neighborhood_id")
+    inside = inside - inside.groupby(values["neighborhood_id"]).transform("mean")
+    heat = inside["uhi_anomaly_delta_t"].to_numpy(float)
+    slopes = []
+    for causes in (["canopy_cover_pct"], ["canopy_cover_pct", "impervious_pct"]):
+        solution, _, rank, _ = np.linalg.lstsq(inside[causes].to_numpy(float), heat)
+        if rank < len(causes):
+            return None
+        slopes.append(round(-10 * float(solution[0]), 2))
+    return {"low": min(slopes), "high": max(slopes)} if min(slopes) > 0 else None
+
+
 def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any], min_density: float) -> dict[str, Any]:
     """Column-oriented records: about a third of the size of an array of objects."""
     available = [f for f in METRIC_FIELDS if cells[f].notna().any()]
@@ -229,6 +250,7 @@ def metrics_payload(city: City, cells: pd.DataFrame, provenance: dict[str, Any],
         "available_metrics": available,
         "tercile_breaks": tercile_breaks(cells, min_density),
         "income_groups": income_groups(cells),
+        "canopy_cooling": canopy_cooling(cells, min_density),
         "provenance": {field: provenance[field] for field in available},
         "context_provenance": {k: v for k, v in provenance.items() if k not in METRIC_FIELDS},
         "columns": columns,
