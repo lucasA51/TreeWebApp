@@ -4,7 +4,7 @@ import { HEX_LAYERS } from "@/components/map/layers";
 import { Swatch } from "@/components/map/MapLegend";
 import type { NamedMetric } from "@/i18n/createI18n";
 import { useI18n } from "@/i18n/useI18n";
-import { selectHoveredCell, selectTopLayer, useMapStore } from "@/store/useMapStore";
+import { selectHoveredCell, selectPlanted, selectTopLayer, useMapStore } from "@/store/useMapStore";
 
 const OFFSET = 14;
 
@@ -25,6 +25,7 @@ export function CellTooltip({ ref }: { ref: Ref<HTMLDivElement> }) {
   const cell = useMapStore((state) => (state.hoverSource === "map" ? selectHoveredCell(state) : undefined));
   const layer = useMapStore(selectTopLayer);
   const metadata = useMapStore((state) => state.cityData?.metrics);
+  const isPlanted = useMapStore((state) => cell !== undefined && selectPlanted(state).has(cell.h3_index));
   const metrics = new Set<NamedMetric>(HEX_LAYERS.filter(({ id }) => layers[id].visible).flatMap((layer) => layer.metrics));
   const isSample = [...metrics].some((metric) => metadata?.provenance[metric]?.is_fixture);
 
@@ -42,7 +43,7 @@ export function CellTooltip({ ref }: { ref: Ref<HTMLDivElement> }) {
         <span className="truncate">{cell ? i18n.data(cell.neighborhood_name) : "\u00a0"}</span>
       </p>
       <dl className="mt-1.5 space-y-0.5">
-        {[...metrics].map((metric) => {
+        {[...metrics].filter((metric) => !(isPlanted && metric === "ndvi_mean")).map((metric) => {
           const value = cell?.[metric] ?? null;
           return (
             <div key={metric} className="flex items-baseline justify-between gap-3">
@@ -52,6 +53,7 @@ export function CellTooltip({ ref }: { ref: Ref<HTMLDivElement> }) {
           );
         })}
       </dl>
+      {isPlanted && <p className="mt-1 text-xs text-muted">{i18n.t.planting.estimated}</p>}
       {isSample && <p className="mt-1 text-xs text-warn">{i18n.t.sampleIncluded}</p>}
     </div>
   );

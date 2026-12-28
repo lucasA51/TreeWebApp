@@ -210,6 +210,28 @@ def test_income_groups_average_over_residents():
     ]
 
 
+def test_canopy_cooling_compares_within_neighborhoods():
+    canopy = np.array([0.0, 20, 40, 60, 10, 30, 50, 90])
+    built = np.array([90.0, 85, 50, 45, 80, 60, 55, 5])
+    cells = pd.DataFrame(
+        {
+            "resolution": 9,
+            "neighborhood_id": list("aaaabbbb"),
+            "population_density": 5000.0,
+            "canopy_cover_pct": canopy,
+            "impervious_pct": built,
+            # b is 8 degrees cooler for a reason of its own, which must not count as cooling by its trees.
+            "uhi_anomaly_delta_t": 5 - 0.05 * canopy + 0.02 * built - 8 * np.repeat([0, 1], 4),
+        }
+    )
+    others = cells.assign(population_density=[10.0, None] * 4, uhi_anomaly_delta_t=99.0 * canopy)
+    coarse = cells.assign(resolution=8, uhi_anomaly_delta_t=99.0 * canopy)
+    cooling = export.canopy_cooling(pd.concat([cells, others, coarse]), 1000)
+    assert cooling["low"] == 0.5 and 0.6 < cooling["high"] < 0.75
+    assert export.canopy_cooling(cells.assign(uhi_anomaly_delta_t=canopy), 1000) is None
+    assert export.canopy_cooling(cells.assign(impervious_pct=None), 1000) is None
+
+
 def test_neighborhood_rollups():
     cells = pd.DataFrame(
         {
@@ -522,6 +544,14 @@ def test_income_groups_are_fifths_in_order(city):
     assert min(residents) > 0.95 * max(residents)
     goal = json.loads((common.WEB_DATA_DIR / "cities.json").read_text(encoding="utf-8"))["tree_goal"]["cities"][city.id]
     assert np.average([g["residents_near_trees_pct"] for g in groups], weights=residents) == pytest.approx(goal["pct"], abs=1)
+
+
+@CITIES
+def test_canopy_cooling_matches_the_cells(city):
+    data = json.loads((city.web_dir / f"{city.id}_metrics.json").read_text(encoding="utf-8"))
+    cells = pd.DataFrame(data["columns"])
+    assert data["canopy_cooling"] == export.canopy_cooling(cells, common.load_config()["bivariate_min_density"])
+    assert 0 < data["canopy_cooling"]["low"] <= data["canopy_cooling"]["high"] < 2
 
 
 @CITIES

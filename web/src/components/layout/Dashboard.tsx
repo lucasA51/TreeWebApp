@@ -7,6 +7,7 @@ import { useAddressBar } from "@/components/layout/useAddressBar";
 import { type SheetLevel, sheetCover } from "@/components/layout/sheetLevels";
 import { LayerSwitcher, LegendCard } from "@/components/map/LayerPanel";
 import { LayerPills } from "@/components/map/LayerPills";
+import { PlantingNotice } from "@/components/map/PlantingNotice";
 import { HEX_LAYERS } from "@/components/map/layers";
 import { ShareButton } from "@/components/street/ShareButton";
 import { StreetCard } from "@/components/street/StreetCard";
@@ -123,6 +124,7 @@ export function Dashboard() {
                 <StreetCard />
               </div>
             )}
+            <PlantingNotice />
             {isSample && (
               <p className="glass flex items-center gap-1.5 rounded-lg !border-warn/50 px-2.5 py-1.5 text-xs text-warn max-lg:mx-3">
                 <TriangleAlert aria-hidden className="size-3.5 shrink-0" />

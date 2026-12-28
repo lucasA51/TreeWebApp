@@ -6,6 +6,7 @@ import { ComparePanel } from "@/components/panels/ComparePanel";
 import { HeatPanel } from "@/components/panels/HeatPanel";
 import { IncomeGroups } from "@/components/panels/IncomeGroups";
 import { PanelPlaceholder } from "@/components/panels/PanelPlaceholder";
+import { PlantingTool } from "@/components/panels/PlantingTool";
 import { PrioritiesPanel } from "@/components/panels/PrioritiesPanel";
 import { TreeGoal } from "@/components/panels/TreeGoal";
 import { useI18n } from "@/i18n/useI18n";
@@ -51,6 +52,7 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
       return (
         <>
           <TreeGoal />
+          <PlantingTool onShowMap={onShowMap} />
           <PrioritiesPanel onShowMap={onShowMap} />
         </>
       );

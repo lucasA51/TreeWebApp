@@ -17,7 +17,7 @@ import { pmtilesProtocol } from "@/lib/archives";
 import { cityFileUrl, gridLevelAt } from "@/lib/data";
 import { keepInside } from "@/lib/geometry";
 import { type LngLat, treeTileLoader } from "@/lib/treeTiles";
-import { useMapStore } from "@/store/useMapStore";
+import { selectPlanted, useMapStore } from "@/store/useMapStore";
 import type { Bounds, CityConfig, GridLevel, H3CellRecord } from "@/types/spatial";
 
 const MAX_PIXEL_RATIO = 2; // a 3x phone screen would more than double the fragment work
@@ -162,6 +162,8 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
   const treesInRange = useMapStore((state) => state.treesInRange);
   // Tracing thousands of cells takes longer than a frame, so while an area is drawn the outline may lag behind it.
   const selectedIds = useDeferredValue(useMapStore((state) => state.selectedIds));
+  // Coloring thousands of cells takes longer than a frame too, so the map may lag behind the planting slider.
+  const planted = useDeferredValue(useMapStore(selectPlanted));
   const hoveredId = useMapStore((state) => state.hoveredId);
   const neighborhoodId = useMapStore((state) => state.neighborhoodId);
   const pins = useMapStore((state) => state.pins);
@@ -370,12 +372,12 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
           getHexagon: (cell) => cell.h3_index,
           coverage: CELL_COVERAGE,
           getFillColor: (cell) => {
-            const rgb = color(cell, metrics.tercile_breaks);
+            const rgb = color(planted.get(cell.h3_index) ?? cell, metrics.tercile_breaks);
             return rgb ? [...rgb, 255] : [0, 0, 0, 0];
           },
           extruded: false,
           stroked: false,
-          updateTriggers: { getFillColor: metrics },
+          updateTriggers: { getFillColor: [metrics, planted] },
         }),
     );
 
@@ -429,7 +431,7 @@ export default function MapView({ city, grid, clearance }: MapViewProps) {
         }),
     );
     overlayRef.current?.setProps({ layers: [...hexagons, ...outlines, hovered, trees] });
-  }, [cityData, data, layers, treesInRange, selection, hoveredId, neighborhoodRings, loadTrees, city.id]);
+  }, [cityData, data, planted, layers, treesInRange, selection, hoveredId, neighborhoodRings, loadTrees, city.id]);
 
   return (
     <div className="absolute inset-0">
