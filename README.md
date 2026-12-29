@@ -1,6 +1,6 @@
 # Arbor Dashboard
 
-An interactive map of urban tree coverage and heat, for six Brazilian cities: São Luís, Teresina, Rio de Janeiro, Cuiabá, São Paulo and Belém. It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
+An interactive map of urban tree coverage and heat, for six Brazilian cities: São Luís, Teresina, Rio de Janeiro, Cuiabá, São Paulo and Belém. See it at [lucasa51.github.io/arbor](https://lucasa51.github.io/arbor/). It is a static site: a Python pipeline prepares the data offline, and the browser streams it from plain files.
 
 ## Run the web app
 
@@ -13,6 +13,12 @@ npm run dev        # http://localhost:3000
 ```
 
 `npm run build` writes the static site to `web/out`, and `npm run preview` serves it. The build downloads the two fonts from Google Fonts, so it needs a connection; the site then serves them itself. The host must support HTTP Range requests. To keep the data on another origin, such as an R2 bucket, build with `NEXT_PUBLIC_DATA_BASE_URL=https://…`; that origin must allow CORS and the `Range` header, and expose `ETag` and `Content-Range`.
+
+### Publishing
+
+`.github/workflows/publish.yml` checks, builds and publishes the site to GitHub Pages each time a change to `web/` reaches `main`. It can also be started by hand, with **Run workflow** in the Actions tab. It needs **Settings > Pages > Source** set to **GitHub Actions** once.
+
+GitHub Pages serves the site from a folder, `/arbor`, and the workflow passes that folder to the build as `NEXT_PUBLIC_BASE_PATH`. Without it, the site expects to be at the root of its domain, as in `npm run dev` and `npm run preview`. In the code, an address of a file in `web/public` must start with `BASE_PATH` from `web/src/lib/basePath.ts`.
 
 ### Offline use
 

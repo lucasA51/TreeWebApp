@@ -3,12 +3,13 @@ import type { ReactNode } from "react";
 import { sans, serif } from "./fonts";
 import "./globals.css";
 import { DEFAULT_LOCALE, LOCALE_SCRIPT } from "@/i18n/config";
+import { BASE_PATH } from "@/lib/basePath";
 
 export const metadata: Metadata = {
   title: "Arbor Dashboard",
   description: "Urban tree coverage and heat, mapped block by block",
-  manifest: "/manifest.json",
-  icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
+  manifest: `${BASE_PATH}/manifest.json`,
+  icons: { icon: `${BASE_PATH}/icon.svg`, apple: `${BASE_PATH}/apple-touch-icon.png` },
 };
 
 export const viewport: Viewport = { themeColor: "#0c1014", colorScheme: "dark", viewportFit: "cover" };

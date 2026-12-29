@@ -1,4 +1,5 @@
 import { FetchSource } from "pmtiles";
+import { BASE_PATH } from "@/lib/basePath";
 
 const supported = process.env.NODE_ENV === "production" && typeof navigator !== "undefined" && "serviceWorker" in navigator;
 
@@ -31,5 +32,5 @@ export function registerServiceWorker(): void {
     },
     { once: true },
   );
-  navigator.serviceWorker.register("/sw.js").catch(console.error);
+  navigator.serviceWorker.register(`${BASE_PATH}/sw.js`).catch(console.error);
 }
