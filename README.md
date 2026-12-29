@@ -119,7 +119,11 @@ The field lists `H3CellMetrics` and `H3CellChange` in `web/src/types/spatial.ts`
 
 ## License
 
-The code is under the [MIT License](LICENSE). The license does not cover the data in `web/public/data`, which keeps the terms of its sources:
+Copyright © 2026 Lucas Santos. The code is free software under the [GNU Affero General Public License](LICENSE), version 3 only, and comes without any warranty. You can use, change and share it. If you distribute a changed version or put one online, you must offer its users the source code under the same license.
+
+The app links to its source code at the end of **Methodology and data sources**. In a version of your own, point `SOURCE_URL` in `web/src/components/layout/Methodology.tsx` to your code.
+
+The license does not cover the data in `web/public/data`, which keeps the terms of its sources:
 
 | Source | Terms | Credit |
 | --- | --- | --- |
