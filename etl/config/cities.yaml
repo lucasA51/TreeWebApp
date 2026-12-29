@@ -26,6 +26,16 @@ imagery:
   landsat: { max_cloud_cover: 40, min_clear_share: 0.7 }
   canopy_ndvi_threshold: 0.6
 
+# "Change since 2000" compares two periods of Landsat images. The later one is the city's `imagery` period.
+change:
+  then: ["1999-07-01", "2003-12-31"]  # Landsat 7 started in July 1999. Landsat 5 flew all along
+  max_cloud_cover: 50
+  min_clear_share: 0.5
+  max_passes: 12                      # of each period. Each has one of the other from the same days of the year
+  # A hexagon changed if it differs by at least this much. Most of the differences between two satellites
+  # that saw the same years are smaller.
+  limits: { green_change_pct: 10, heat_change_delta_t: 1.5 }
+
 grid:
   # H3 resolution -> map zooms at which the web app shows it
   - { resolution: 8, min_zoom: 6, max_zoom: 11 }

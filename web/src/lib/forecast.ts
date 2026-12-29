@@ -22,7 +22,7 @@ const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const DAYS = 7;
 const MAX_AGE_MS = 60 * 60 * 1000; // the forecast itself changes every few hours
 
-/** Tree crowns measured in the state of São Paulo held back 76% to 89% of the sun. */
+/** Tree crowns measured in southeastern Brazil held back 76% to 89% of the sun. */
 const SHADE_TRANSMITS = 0.2;
 
 /**

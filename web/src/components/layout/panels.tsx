@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SeasonalClimate } from "@/components/charts/SeasonalClimate";
 import { MethodologyButton } from "@/components/layout/Methodology";
 import { LayerList } from "@/components/map/LayerPanel";
+import { ChangeSince } from "@/components/panels/ChangeSince";
 import { ComparePanel } from "@/components/panels/ComparePanel";
 import { HeatPanel } from "@/components/panels/HeatPanel";
 import { IncomeGroups } from "@/components/panels/IncomeGroups";
@@ -61,6 +62,7 @@ export function PanelContent({ panel, scope, onShowMap }: { panel: PanelId; scop
       return (
         <>
           <ComparePanel />
+          <ChangeSince onShowMap={onShowMap} />
           <IncomeGroups />
         </>
       );

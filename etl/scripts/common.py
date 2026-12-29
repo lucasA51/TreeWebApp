@@ -38,6 +38,9 @@ METRIC_FIELDS = [
     "income_tier",
     "priority_planting_score",
 ]
+# Mirrors H3CellChange there in the same way.
+CHANGE_FIELDS = ["green_change_pct", "heat_change_delta_t"]
+GREEN_FIELDS = ["green_then_pct", "green_now_pct"]  # behind the change, and only published per neighborhood
 
 log = logging.getLogger("arbor")
 

@@ -48,7 +48,7 @@ export function CellTooltip({ ref }: { ref: Ref<HTMLDivElement> }) {
           return (
             <div key={metric} className="flex items-baseline justify-between gap-3">
               <dt className="text-xs text-muted">{i18n.t.metrics[metric]}</dt>
-              <dd className="shrink-0 font-semibold tabular-nums text-ink">{value === null ? i18n.t.noData : i18n.metric(metric, value)}</dd>
+              <dd className="max-w-1/2 shrink-0 text-right font-semibold tabular-nums text-ink">{value === null ? i18n.t.noData : i18n.metric(metric, value)}</dd>
             </div>
           );
         })}

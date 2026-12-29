@@ -1,7 +1,8 @@
 """Step 2: tessellate each city into H3 cells and join the sources onto them.
 
-Writes etl/data/grid/<city>/cells.parquet with every H3CellMetrics field, and the counts that weight
-averages over cells. Metrics whose source is unavailable, or not ingested yet, are null.
+Writes etl/data/grid/<city>/cells.parquet with every H3CellMetrics and H3CellChange field, and the counts
+that weight averages over cells. Metrics whose source is unavailable, or not ingested yet, are null.
+Also writes land_since.json there: what became of the land where people live.
 
 Usage: python etl/scripts/02_build_h3_grid.py [--city ID]
 """
@@ -18,7 +19,10 @@ import rasterio
 import shapely
 from rasterio.features import rasterize
 
+from change import RASTERS, green_changes
 from common import (
+    CHANGE_FIELDS,
+    GREEN_FIELDS,
     INCOME_TIERS,
     IDENTITY_FIELDS,
     METRIC_FIELDS,
@@ -30,6 +34,7 @@ from common import (
     parse_args,
     select_cities,
     slugify,
+    write_json,
 )
 from imagery import WORLDCOVER_BUILT, WORLDCOVER_WATER
 
@@ -44,6 +49,10 @@ DECIMALS = {
     "population_density": 0,
     "income_tier": 0,
     "priority_planting_score": 1,
+    "green_change_pct": 1,
+    "heat_change_delta_t": 1,
+    "green_then_pct": 1,
+    "green_now_pct": 1,
 }
 FULL_COVER = 0.99  # share of the city that census areas cover when only slivers are left unnamed
 MIN_CELL_OVERLAP = 0.05  # drop boundary slivers that barely touch the municipality
@@ -191,6 +200,45 @@ class LandPixels:
             result["uhi_anomaly_delta_t"] = result["lst_celsius"] - np.nanmean(celsius[inside])
         return result
 
+    def changes(self, grid: gpd.GeoDataFrame, green_ndvi: float) -> pd.DataFrame:
+        """Green cover in both periods, and how it and the ground's temperature changed between them."""
+        rasters = {name: self.load(f"{name}.tif") for name in RASTERS}
+        if None in rasters.values():
+            return pd.DataFrame(index=grid.index)
+        transform = rasters["lst_change"][1]
+        then, now, heat = (rasters[name][0] for name in RASTERS)
+        inside = self.inside(heat.shape, transform)
+        kinds = green_changes(then, now, green_ndvi)
+        known = np.logical_or.reduce(list(kinds.values()))
+        percent = np.float32(100)
+        green = {
+            "green_then_pct": np.where(known, percent * (kinds["kept"] | kinds["lost"]), np.float32(np.nan)),
+            "green_now_pct": np.where(known, percent * (kinds["kept"] | kinds["gained"]), np.float32(np.nan)),
+        }
+        result = self.cell_means(grid, green | {"heat_change_delta_t": heat}, inside, transform)
+        return result.assign(green_change_pct=result["green_now_pct"] - result["green_then_pct"])
+
+    def land_since(self, cells: gpd.GeoDataFrame, green_ndvi: float) -> list[dict[str, Any]]:
+        """Share of the land in these cells that lost, gained or kept its green, and how much more each warmed."""
+        rasters = {name: self.load(f"{name}.tif") for name in RASTERS}
+        if None in rasters.values() or cells.empty:
+            return []
+        transform = rasters["lst_change"][1]
+        then, now, heat = (rasters[name][0] for name in RASTERS)
+        shapes = cells.to_crs(self.city.epsg).geometry
+        area = rasterize(shapes, out_shape=heat.shape, transform=transform, dtype="uint8").astype(bool)
+        area &= self.inside(heat.shape, transform)
+        kinds = {kind: area & mask for kind, mask in green_changes(then, now, green_ndvi).items()}
+        total = sum(int(mask.sum()) for mask in kinds.values())
+        return [
+            {
+                "kind": kind,
+                "share_pct": round(100 * int(mask.sum()) / total, 1),
+                "heat_change_delta_t": round(float(np.nanmean(heat[mask])), 1) if np.isfinite(heat[mask]).any() else None,
+            }
+            for kind, mask in kinds.items()
+        ]
+
 
 def priority_score(cells: pd.DataFrame) -> pd.Series:
     """Heat above the city mean x population density x share without canopy, scaled so the top cell is 100."""
@@ -254,17 +302,20 @@ def build_city(city: City, config: dict[str, Any]) -> None:
         if trees is not None:
             grid["tree_count_osm"] = count_trees(grid, trees, boundary, resolution)
         grid = grid.join(pixels.metrics(grid, config["imagery"]["canopy_ndvi_threshold"]))
-        for field in METRIC_FIELDS:
+        grid = grid.join(pixels.changes(grid, config["imagery"]["canopy_ndvi_threshold"]))
+        for field in [*METRIC_FIELDS, *CHANGE_FIELDS, *GREEN_FIELDS]:
             if field not in grid:
                 grid[field] = np.nan
         grid["priority_planting_score"] = priority_score(grid)
-        counts = grid[METRIC_FIELDS].notna().sum()
+        counts = grid[[*METRIC_FIELDS, *CHANGE_FIELDS]].notna().sum()
         log.info("res %d: %d cells; with data: %s", resolution, len(grid), counts[counts > 0].to_dict())
         grids.append(grid)
 
     cells = pd.concat(grids, ignore_index=True).round(DECIMALS)
     city.grid_dir.mkdir(parents=True, exist_ok=True)
-    cells[[*IDENTITY_FIELDS, *METRIC_FIELDS, *WEIGHT_FIELDS, "geometry"]].to_parquet(city.grid_dir / "cells.parquet")
+    populated = grids[-1][grids[-1]["population_density"] >= config["bivariate_min_density"]]
+    write_json(city.grid_dir / "land_since.json", pixels.land_since(populated, config["imagery"]["canopy_ndvi_threshold"]))
+    cells[[*IDENTITY_FIELDS, *METRIC_FIELDS, *CHANGE_FIELDS, *GREEN_FIELDS, *WEIGHT_FIELDS, "geometry"]].to_parquet(city.grid_dir / "cells.parquet")
 
 
 def main() -> None:

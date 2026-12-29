@@ -62,7 +62,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Content() {
-  const { t, integer, significant } = useI18n();
+  const { t, integer, fixed, significant } = useI18n();
   const { temperature, hexagons, priority, care, sources } = t.methodology;
   const city = useMapStore(selectActiveCity);
   const cityData = useMapStore((state) => state.cityData);
@@ -71,6 +71,9 @@ function Content() {
   const goal = useMapStore((state) => state.cityIndex?.tree_goal);
   if (!city || !cityData) return <p className="py-4 text-sm text-muted">{t.loading}</p>;
   const { metrics } = cityData;
+  const periods = metrics.provenance.green_change_pct?.capture_date?.split(" to ");
+  const { green_change_pct: greenLimits, heat_change_delta_t: heatLimits } = metrics.tercile_breaks;
+  const change = periods?.[1] && greenLimits && heatLimits ? [care.change(periods[0]!, periods[1], integer(greenLimits[1]), fixed(heatLimits[1], 1))] : [];
   const sizes = grid.map(({ resolution }) => hexagons.size(significant(getHexagonAreaAvg(resolution, "km2"), 2), integer(resolution)));
 
   return (
@@ -105,7 +108,7 @@ function Content() {
 
       <Section title={care.title}>
         <ul className="list-disc space-y-1 pl-4">
-          {[...(goal ? [care.goal(integer(goal.min_trees), integer(goal.target_pct))] : []), ...(metrics.income_groups?.length ? [care.income] : []), care.cities, care.correlation, ...(metrics.canopy_cooling ? [care.planting] : []), ...(goal ? [care.week(integer(goal.min_trees))] : []), care.canopy].map((text) => (
+          {[...(goal ? [care.goal(integer(goal.min_trees), integer(goal.target_pct))] : []), ...(metrics.income_groups?.length ? [care.income] : []), care.cities, care.correlation, ...(metrics.canopy_cooling ? [care.planting] : []), ...(goal ? [care.week(integer(goal.min_trees))] : []), ...change, care.canopy].map((text) => (
             <li key={text}>
               <RichText>{text}</RichText>
             </li>

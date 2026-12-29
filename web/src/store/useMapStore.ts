@@ -86,7 +86,7 @@ export interface MapState {
 
 const PLANTED_METRICS: readonly MetricKey[] = ["canopy_cover_pct", "uhi_anomaly_delta_t", "priority_planting_score"];
 const NO_PINS: Pins = [null, null];
-const HEX_LAYER_IDS: readonly HexLayerId[] = ["arborization", "canopy", "heat", "bivariate", "incomeHeat", "priority"];
+const HEX_LAYER_IDS: readonly HexLayerId[] = ["arborization", "canopy", "heat", "bivariate", "incomeHeat", "priority", "change"];
 /** What belongs to one city. Layer settings carry over to the next. */
 const NO_CITY = {
   cityData: null,
@@ -116,6 +116,7 @@ export const useMapStore = create<MapState>()((set) => ({
     bivariate: hidden,
     incomeHeat: hidden,
     priority: hidden,
+    change: hidden,
     trees: { visible: true, opacity: 1 },
   },
   treesInRange: false,

@@ -81,6 +81,16 @@ export const INCOME_HEAT: readonly Rgb[] = [
   ["#c8a00e", "#d4cf78", "#f9f9f9"],
 ].flatMap((row) => row.map(hex));
 
+/**
+ * The same scale for change since the first period: red lost its green and got hotter, turquoise gained some and got
+ * cooler. Most land changed little, so the middle recedes. Every pair is distinct by the same measure (at least 10).
+ */
+export const CHANGE: readonly Rgb[] = [
+  ["#969185", "#3b4688", "#15d7e0"],
+  ["#8c3a1a", "#2d3137", "#007576"],
+  ["#fd2f1d", "#efab92", "#f0edca"],
+].flatMap((row) => row.map(hex));
+
 const third = (value: number, [first, second]: readonly [number, number]) => (value < first ? 0 : value < second ? 1 : 2);
 
 /** 3 x heat third + canopy third. */
