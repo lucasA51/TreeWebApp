@@ -388,6 +388,13 @@ export const pt: Messages = {
         "**Cobertura arbórea** é qualquer vegetação verde e densa. Pode incluir capim alto e lavouras, e não detecta árvores que perderam as folhas.",
     },
     sources: (city) => `Fontes de dados de ${city}`,
+    code: {
+      title: "Código aberto",
+      body: "Qualquer pessoa pode usar, modificar e compartilhar o código do Arbor sob a licença **GNU AGPL 3.0**. Versões modificadas que forem distribuídas ou publicadas na internet também precisam ter o código aberto. O aplicativo é oferecido sem nenhuma garantia.",
+      data: "A licença vale para o código. Os dados seguem os termos de suas fontes.",
+      source: "Código-fonte",
+      license: "Licença",
+    },
   },
 
   data: {

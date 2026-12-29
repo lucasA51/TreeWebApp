@@ -389,6 +389,13 @@ export const en = {
         "**Canopy cover** is any dense green vegetation, so it can include tall grass and crops, and misses trees that have dropped their leaves.",
     },
     sources: (city: string) => `Data sources for ${city}`,
+    code: {
+      title: "Open source",
+      body: "Anyone can use, change and share Arbor’s code under the **GNU AGPL 3.0** license. Changed versions that are distributed or put online must be open source too. The app comes without any warranty.",
+      data: "The license covers the code. The data keeps the terms of its sources.",
+      source: "Source code",
+      license: "License",
+    },
   },
 
   /**

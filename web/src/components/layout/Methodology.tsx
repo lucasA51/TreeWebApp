@@ -11,6 +11,9 @@ import type { CityData } from "@/lib/data";
 import { selectActiveCity, useMapStore } from "@/store/useMapStore";
 import type { ClimateSeries, H3CellRecord } from "@/types/spatial";
 
+/** Under the AGPL, whoever puts a changed version online must offer its source: link to that version's code here. */
+const SOURCE_URL = "https://github.com/lucasA51/arbor";
+
 /** Opens a drawer with the methods and the active city's sources. */
 export function MethodologyButton({ compact = false }: { compact?: boolean }) {
   const { t } = useI18n();
@@ -63,7 +66,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Content() {
   const { t, integer, fixed, significant } = useI18n();
-  const { temperature, hexagons, priority, care, sources } = t.methodology;
+  const { temperature, hexagons, priority, care, sources, code } = t.methodology;
   const city = useMapStore(selectActiveCity);
   const cityData = useMapStore((state) => state.cityData);
   const climate = useMapStore((state) => state.climate);
@@ -119,7 +122,27 @@ function Content() {
       <Section title={sources(city.name)}>
         <ProvenanceBadges provenance={[...Object.values(metrics.provenance), ...Object.values(metrics.context_provenance)]} />
       </Section>
+
+      <Section title={code.title}>
+        <p>
+          <RichText>{code.body}</RichText>
+        </p>
+        <p>{code.data}</p>
+        <p className="flex flex-wrap items-center gap-x-3">
+          <span>© 2026 Lucas Santos</span>
+          <OutsideLink href={SOURCE_URL}>{code.source}</OutsideLink>
+          <OutsideLink href={`${SOURCE_URL}/blob/main/LICENSE`}>{code.license}</OutsideLink>
+        </p>
+      </Section>
     </>
+  );
+}
+
+function OutsideLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="py-2 text-soft underline decoration-edge underline-offset-2 hover:text-ink">
+      {children}
+    </a>
   );
 }
 
