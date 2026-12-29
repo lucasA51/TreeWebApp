@@ -1,3 +1,4 @@
+import { BASE_PATH } from "@/lib/basePath";
 import { decodeStreets, type StreetIndex } from "@/lib/streets";
 import { noteFetch } from "@/service-worker/register";
 import type {
@@ -13,7 +14,7 @@ import type {
 } from "@/types/spatial";
 
 /** Set NEXT_PUBLIC_DATA_BASE_URL to serve the data from another origin, such as an R2 bucket. */
-const DATA_BASE_URL = (process.env.NEXT_PUBLIC_DATA_BASE_URL ?? "/data").replace(/\/$/, "");
+const DATA_BASE_URL = (process.env.NEXT_PUBLIC_DATA_BASE_URL ?? `${BASE_PATH}/data`).replace(/\/$/, "");
 
 export const METRIC_KEYS: readonly MetricKey[] = [
   "tree_count_osm",
